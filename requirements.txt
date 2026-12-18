@@ -1,0 +1,6 @@
+# Nucleo del plano de control. El camino simulado (tests y demo sin laboratorio)
+# funciona solo con la biblioteca estandar; estas dependencias son para los
+# conectores reales contra el laboratorio.
+PyYAML>=6.0          # catalogo de procedimientos en YAML (compatible Atomic Red Team)
+requests>=2.31       # conector Splunk por su API REST (puerto 8089) y HEC
+pywinrm>=0.4.3       # ejecucion remota por WinRM sin instalar nada en los hosts

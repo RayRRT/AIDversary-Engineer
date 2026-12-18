@@ -1,0 +1,33 @@
+# T1087.002 - Account Discovery: Domain Account
+# Enumeracion de cuentas de dominio (pedida por Ray).
+id: proc-domain-account-disc
+version: 1.0.0
+technique_id: T1087.002
+tactics: [discovery]
+name: Enumeracion de cuentas de dominio
+description: >
+  Enumera las cuentas de usuario del dominio con herramientas nativas. Deja
+  telemetria de ejecucion pero normalmente ninguna regla la cubre (resultado
+  esperado: Registrado).
+platform: windows
+executor: powershell
+risk: R1
+port: 389  # consultas LDAP al DC
+source: atomic-red-team
+license: MIT
+command: |
+  Write-Output "aidversary-run:{marker}"
+  net user /domain
+requires:
+  - ejecucion(evildev, jdoe)
+  - credencial(evilcorp, jdoe)
+provides:
+  - descubrimiento_cuentas(evilcorp)
+telemetry:
+  - description: Creacion de proceso net.exe enumerando cuentas de dominio
+    logsource: sysmon
+    event_id: 1
+    indicators: ["net", "user", "/domain", "{marker}"]
+    native_query:
+      splunk: 'search index=sysmon host={host} EventCode=1 (net.exe OR net1.exe) "{marker}"'
+expected_detections: []

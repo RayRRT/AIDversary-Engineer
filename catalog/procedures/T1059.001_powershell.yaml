@@ -1,0 +1,36 @@
+# T1059.001 - Command and Scripting Interpreter: PowerShell
+# Vehiculo de ejecucion benigno. Abre la cadena: produce el hecho 'ejecucion'
+# que las tecnicas de descubrimiento necesitan.
+id: proc-powershell-exec
+version: 1.0.0
+technique_id: T1059.001
+tactics: [execution]
+name: Ejecucion benigna por PowerShell
+description: >
+  Lanza un comando PowerShell inocuo que deja un ProcessCreate (Sysmon EID 1)
+  con el marcador en la linea de comandos, para validar visibilidad de ejecucion.
+platform: windows
+executor: powershell
+risk: R1
+source: atomic-red-team
+license: MIT
+# El marcador viaja en la linea de comandos para correlacion de nivel 1.
+command: |
+  Write-Output "aidversary-run:{marker}"
+  Get-Date | Out-Null
+cleanup: ""  # ejecucion benigna, sin residuos
+requires:
+  - acceso_inicial(evildev)
+provides:
+  - ejecucion(evildev, jdoe)
+telemetry:
+  - description: Creacion de proceso powershell.exe con el marcador
+    logsource: sysmon
+    event_id: 1
+    indicators: ["powershell", "{marker}"]
+    native_query:
+      splunk: 'search index=sysmon host={host} EventCode=1 "{marker}"'
+expected_detections:
+  - rule_name: Suspicious PowerShell Download Cradle
+    technique_id: T1059.001
+    description: Deteccion de cradles de descarga en linea de comandos de PowerShell.

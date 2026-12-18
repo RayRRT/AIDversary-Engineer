@@ -1,0 +1,265 @@
+"""Consola de AIDversary Engineer (fase 1).
+
+Subcomandos:
+  scope sign    Firma un alcance (HMAC con la clave de entorno).
+  scope show    Muestra un alcance y verifica su firma.
+  catalog list  Lista el catalogo de procedimientos y su validacion.
+  run           Ejecuta una vuelta del bucle sobre el catalogo del ejercicio.
+                Por defecto usa backends simulados (sin laboratorio); con
+                --real usa WinRM y Splunk de la configuracion.
+  trace verify  Verifica la integridad de la traza encadenada por hash.
+
+En fase 1 no hay dashboard ni IA: todo el recorrido es por consola.
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+from . import __version__
+from .catalog import CatalogError, load_catalog
+from .config import load_config
+from .killswitch import KillSwitch
+from .loop import EmulationLoop
+from .scope import Scope, ScopeError
+from .store import Store
+from .trace import AuditTrace
+
+_DEFAULT_CATALOG = "catalog/procedures"
+
+
+# --------------------------------------------------------------------------
+# Construccion de backends
+# --------------------------------------------------------------------------
+
+def _build_siem(real: bool, config):
+    if real:
+        from .siem.splunk import SplunkConnector
+        return SplunkConnector(config.splunk)
+    from .siem.simulated import SimulatedSiem
+    return SimulatedSiem()
+
+
+def _build_executor(real: bool, config, siem):
+    if real:
+        from .executors.winrm_executor import WinRMExecutor
+        return WinRMExecutor(config.winrm)
+    from .executors.simulated import SimulatedExecutor
+    # El ejecutor simulado emite eventos al SIEM simulado.
+    return SimulatedExecutor(siem)
+
+
+# --------------------------------------------------------------------------
+# Subcomandos
+# --------------------------------------------------------------------------
+
+def cmd_scope_sign(args) -> int:
+    config = load_config(args.env)
+    key = config.scope_signing_key
+    if not key:
+        print("ERROR: define AIDVERSARY_SCOPE_SIGNING_KEY (en el entorno o .env).",
+              file=sys.stderr)
+        return 2
+    scope = Scope.load_yaml(args.file)
+    signed = scope.sign(key)
+    out = args.output or args.file
+    signed.dump_yaml(out)
+    print(f"Alcance firmado: {out}")
+    print(f"  ejercicio : {signed.exercise}")
+    print(f"  hash      : {signed.hash}")
+    print(f"  firma     : {signed.signature[:16]}...")
+    return 0
+
+
+def cmd_scope_show(args) -> int:
+    config = load_config(args.env)
+    scope = Scope.load_yaml(args.file)
+    ok = scope.verify(config.scope_signing_key) if config.scope_signing_key else False
+    print(f"Ejercicio      : {scope.exercise}  (cliente: {scope.client})")
+    print(f"Hash del alcance: {scope.hash}")
+    print(f"Firma valida   : {'si' if ok else 'NO (clave ausente o firma incorrecta)'}")
+    print(f"Ventana        : {scope.window_start.isoformat()} -> {scope.window_end.isoformat()}")
+    print(f"Riesgo maximo  : R{int(scope.max_risk)}")
+    print(f"Hosts          : {', '.join(scope.allowed_hosts) or '-'}")
+    print(f"Rangos         : {', '.join(scope.allowed_cidrs) or '-'}")
+    print(f"Exclusiones    : {', '.join(scope.excluded_hosts) or '-'}")
+    print(f"Puertos        : {', '.join(map(str, scope.allowed_ports)) or '-'}")
+    print(f"Tecnicas       : {', '.join(scope.allowed_techniques) or '(cualquiera del catalogo)'}")
+    print(f"SIEM           : {', '.join(scope.siem_sources) or '-'}")
+    print(f"Hechos sembrados: {', '.join(str(f) for f in scope.seeded_facts) or '-'}")
+    return 0
+
+
+def cmd_catalog_list(args) -> int:
+    try:
+        catalog = load_catalog(args.catalog)
+    except CatalogError as exc:
+        print(f"ERROR de catalogo: {exc}", file=sys.stderr)
+        return 2
+    print(f"{len(catalog)} procedimientos en {args.catalog}:\n")
+    for ref, (proc, phash) in catalog.items():
+        print(f"  {proc.technique_id:<12} R{int(proc.risk)}  {proc.name}")
+        print(f"      ref={ref}  hash={phash[:12]}")
+        if proc.requires:
+            print(f"      requiere: {', '.join(str(f) for f in proc.requires)}")
+        if proc.provides:
+            print(f"      produce : {', '.join(str(f) for f in proc.provides)}")
+    return 0
+
+
+def cmd_trace_verify(args) -> int:
+    trace = AuditTrace(args.file)
+    ok, detail = trace.verify_chain()
+    print(("OK  " if ok else "ROTA ") + detail)
+    return 0 if ok else 1
+
+
+def cmd_run(args) -> int:
+    config = load_config(args.env)
+    real = args.real
+
+    # 1. Cargar y verificar el alcance firmado.
+    try:
+        scope = Scope.load_yaml(args.scope)
+        scope.require_valid(config.scope_signing_key)
+    except (ScopeError, FileNotFoundError) as exc:
+        print(f"ERROR de alcance: {exc}", file=sys.stderr)
+        if not config.scope_signing_key:
+            print("Pista: falta AIDVERSARY_SCOPE_SIGNING_KEY para verificar la firma.",
+                  file=sys.stderr)
+        return 2
+
+    # 2. Cargar el catalogo del ejercicio.
+    try:
+        catalog = load_catalog(args.catalog)
+    except CatalogError as exc:
+        print(f"ERROR de catalogo: {exc}", file=sys.stderr)
+        return 2
+
+    # 3. Backends (simulados por defecto).
+    if real and not config.splunk.configured:
+        print("ERROR: --real requiere Splunk configurado en .env.", file=sys.stderr)
+        return 2
+    siem = _build_siem(real, config)
+    executor = _build_executor(real, config, siem)
+
+    store = Store(config.db_path)
+    trace = AuditTrace(config.trace_path)
+    kill = KillSwitch()
+
+    host = args.host or (scope.allowed_hosts[0] if scope.allowed_hosts else "evildev")
+    user = args.user or config.winrm.user or "jdoe"
+
+    loop = EmulationLoop(
+        scope=scope, signing_key=config.scope_signing_key, catalog=catalog,
+        executor=executor, siem=siem, store=store, trace=trace, kill_switch=kill,
+        default_host=host, default_user=user,
+        wait_min_seconds=0.0 if not real else 5.0,
+    )
+
+    mode = "REAL (WinRM + Splunk)" if real else "SIMULADO (sin laboratorio)"
+    print(f"AIDversary Engineer {__version__} - bucle de emulacion [{mode}]")
+    print(f"Ejercicio: {scope.exercise}  host: {host}  catalogo: {len(catalog)} procs\n")
+
+    # Demostracion del kill switch: parar tras N pasos (desde fuera del bucle).
+    if args.kill_after is not None:
+        _schedule_kill(kill, after_runs=args.kill_after, loop=loop)
+
+    result = loop.run(max_steps=args.max_steps)
+    _print_result(result, store)
+    store.close()
+    return 0
+
+
+# --------------------------------------------------------------------------
+
+def _schedule_kill(kill: KillSwitch, after_runs: int, loop: EmulationLoop) -> None:
+    """Engancha el kill switch para dispararse tras 'after_runs' ejecuciones.
+
+    Simula la pulsacion fuera de banda del boton de parada. Se implementa
+    envolviendo el metodo de ejecucion del bucle.
+    """
+    original = loop._run_one
+    counter = {"n": 0}
+
+    def wrapped(*a, **kw):
+        if counter["n"] >= after_runs:
+            kill.engage(reason="demo: parada tras N pasos", who="operador-demo")
+        counter["n"] += 1
+        return original(*a, **kw)
+
+    loop._run_one = wrapped  # type: ignore[assignment]
+
+
+def _print_result(result, store: Store) -> None:
+    print("Resultados por tecnica:")
+    print(f"  {'Tecnica':<12} {'Resultado':<14} {'TTD(s)':<8} Explicacion")
+    for r in result.reports:
+        ttd = f"{r.time_to_detection_seconds:.0f}" if r.time_to_detection_seconds else "-"
+        print(f"  {r.technique_id:<12} {r.result:<14} {ttd:<8} {r.explanation}")
+    print()
+    cov = store.coverage(result.exercise)
+    covered = sum(1 for c in cov if c["result"] in ("alertado", "bloqueado"))
+    print(f"Cobertura (ultimo resultado por tecnica x host x SIEM): "
+          f"{covered}/{len(cov)} alertadas o bloqueadas")
+    if result.stopped_by_kill_switch:
+        print("\n*** KILL SWITCH ACTIVADO: el bucle se detuvo. "
+              "Reanudar exige una accion explicita. ***")
+    if result.dirty_hosts:
+        print(f"\nHosts sucios (limpieza fallida): {', '.join(result.dirty_hosts)}")
+
+
+# --------------------------------------------------------------------------
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="aidversary", description=__doc__)
+    p.add_argument("--version", action="version", version=f"AIDversary Engineer {__version__}")
+    p.add_argument("--env", default=".env", help="ruta al fichero .env (por defecto .env)")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    sc = sub.add_parser("scope", help="gestionar el alcance firmado")
+    scsub = sc.add_subparsers(dest="scope_command", required=True)
+    s_sign = scsub.add_parser("sign", help="firmar un alcance")
+    s_sign.add_argument("file")
+    s_sign.add_argument("-o", "--output", help="fichero de salida (por defecto, sobrescribe)")
+    s_sign.set_defaults(func=cmd_scope_sign)
+    s_show = scsub.add_parser("show", help="mostrar y verificar un alcance")
+    s_show.add_argument("file")
+    s_show.set_defaults(func=cmd_scope_show)
+
+    cat = sub.add_parser("catalog", help="catalogo de procedimientos")
+    catsub = cat.add_subparsers(dest="catalog_command", required=True)
+    c_list = catsub.add_parser("list", help="listar procedimientos")
+    c_list.add_argument("--catalog", default=_DEFAULT_CATALOG)
+    c_list.set_defaults(func=cmd_catalog_list)
+
+    tr = sub.add_parser("trace", help="traza de auditoria")
+    trsub = tr.add_subparsers(dest="trace_command", required=True)
+    t_ver = trsub.add_parser("verify", help="verificar la integridad de la cadena")
+    t_ver.add_argument("file")
+    t_ver.set_defaults(func=cmd_trace_verify)
+
+    rn = sub.add_parser("run", help="ejecutar una vuelta del bucle")
+    rn.add_argument("--scope", required=True, help="fichero YAML del alcance firmado")
+    rn.add_argument("--catalog", default=_DEFAULT_CATALOG)
+    rn.add_argument("--real", action="store_true",
+                    help="usar WinRM + Splunk reales (por defecto, simulado)")
+    rn.add_argument("--host", help="host objetivo (por defecto, el primero del alcance)")
+    rn.add_argument("--user", help="usuario para la ejecucion")
+    rn.add_argument("--max-steps", type=int, default=100)
+    rn.add_argument("--kill-after", type=int, default=None,
+                    help="demo: activar el kill switch tras N ejecuciones")
+    rn.set_defaults(func=cmd_run)
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    return args.func(args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

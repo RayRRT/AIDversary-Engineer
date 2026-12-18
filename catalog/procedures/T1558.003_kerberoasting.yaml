@@ -1,0 +1,48 @@
+# T1558.003 - Steal or Forge Kerberos Tickets: Kerberoasting (pedida por Ray)
+# Cierre de la cadena: con credencial de dominio y cuentas ya enumeradas, pide
+# tickets de servicio (TGS) de cuentas con SPN para crackearlos fuera de linea.
+id: proc-kerberoasting
+version: 1.0.0
+technique_id: T1558.003
+tactics: [credential-access]
+name: Kerberoasting
+description: >
+  Solicita tickets de servicio Kerberos (TGS) de cuentas con SPN. Es R3 (acceso
+  a credenciales): requiere aprobacion si el alcance no lo autoriza de antemano.
+  Deja Security EID 4769, que suele tener regla y alertar.
+platform: windows
+executor: powershell
+risk: R3
+port: 88  # Kerberos al DC
+source: propio
+license: Propietario
+# Representativo: solicita TGS de las cuentas con SPN del dominio. El marcador
+# queda en la salida para correlacionar. No se ejecuta contra el lab todavia.
+command: |
+  Write-Output "aidversary-run:{marker}"
+  setspn -T evilcorp -Q */*
+  # La solicitud de TGS la realiza el ejecutor del procedimiento curado;
+  # el valor del ticket nunca entra en el contexto de ningun modelo.
+cleanup: |
+  # Limpieza: purgar los tickets Kerberos cacheados por esta sesion.
+  klist purge
+cleanup_verify: |
+  klist
+requires:
+  - credencial(evilcorp, jdoe)
+  - descubrimiento_cuentas(evilcorp)
+provides:
+  - credencial_servicio(evilcorp)
+telemetry:
+  - description: Solicitud de ticket de servicio Kerberos (TGS) con cifrado RC4
+    logsource: security
+    event_id: 4769
+    indicators: ["4769", "0x17"]
+    native_query:
+      splunk: >-
+        search index=wineventlog host={host} EventCode=4769 Ticket_Encryption_Type=0x17
+        earliest=-30m
+expected_detections:
+  - rule_name: Kerberoasting - Anomalous TGS Requests
+    technique_id: T1558.003
+    description: Volumen anomalo de solicitudes TGS RC4 por una sola cuenta.

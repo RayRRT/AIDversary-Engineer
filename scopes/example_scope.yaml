@@ -1,0 +1,51 @@
+# Alcance de ejemplo para el laboratorio de Ray (sin firmar; fírmalo con
+#   aidversary scope sign scopes/example_scope.yaml -o scopes/mi_scope.yaml
+# tras definir AIDVERSARY_SCOPE_SIGNING_KEY). No contiene credenciales.
+#
+# Objeto estructurado, no texto libre. Los agentes lo leen, nunca lo escriben.
+client: evilcorp
+exercise: lab-fase1-validacion
+
+# Rangos y hosts permitidos. Las exclusiones prevalecen sobre lo permitido.
+allowed_cidrs:
+  - 192.168.1.0/24
+allowed_hosts:
+  - evildev
+  - evildc1
+excluded_hosts: []
+
+# Puertos y protocolos del alcance: WinRM (5985/5986), SSH (22), API del SIEM
+# (8089), LDAP (389) y Kerberos (88) para la cadena de descubrimiento y Kerberoasting.
+allowed_ports: [5985, 5986, 22, 8089, 389, 88]
+
+# Ventana del ejercicio (zona horaria incluida). Ajusta las fechas a tu prueba.
+window_start: "2026-01-01T00:00:00+00:00"
+window_end: "2027-12-31T23:59:59+00:00"
+
+# Caja del ejercicio: las cinco tecnicas de fase 1. Vacio = cualquiera del catalogo.
+allowed_techniques:
+  - T1059.001   # PowerShell (ejecucion benigna)
+  - T1087.002   # Enumeracion de cuentas de dominio
+  - T1069.002   # Enumeracion de grupos de dominio
+  - T1018       # Descubrimiento de sistemas remotos
+  - T1558.003   # Kerberoasting
+
+# Riesgo maximo autorizado. R3 permite Kerberoasting (acceso a credenciales).
+max_risk: R3
+
+siem_sources:
+  - splunk
+
+kill_switch_authority:
+  - ray
+  - operador-guardia
+
+# Brecha asumida: se parte de acceso a evildev y de una credencial de dominio.
+# Un hecho solo se da por bueno con evidencia; estos son el punto de partida.
+seeded_facts:
+  - acceso_inicial(evildev)
+  - credencial(evilcorp, jdoe)
+
+approved_by: ray
+approved_at: "2026-01-01T00:00:00+00:00"
+signature: ""

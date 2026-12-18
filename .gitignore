@@ -1,0 +1,27 @@
+# Entornos y secretos
+.env
+*.env
+!.env.example
+venv/
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Datos locales y trazas de ejecucion
+*.sqlite
+*.sqlite3
+*.db
+runs/
+traces/
+*.trace.jsonl
+
+# Herramientas
+.coverage
+htmlcov/
+dist/
+build/

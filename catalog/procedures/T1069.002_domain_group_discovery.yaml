@@ -1,0 +1,32 @@
+# T1069.002 - Permission Groups Discovery: Domain Groups
+# Enumeracion de grupos de dominio (pedida por Ray).
+id: proc-domain-group-disc
+version: 1.0.0
+technique_id: T1069.002
+tactics: [discovery]
+name: Enumeracion de grupos de dominio
+description: >
+  Enumera los grupos del dominio, en particular los privilegiados (Domain
+  Admins). Resultado esperado: Registrado.
+platform: windows
+executor: powershell
+risk: R1
+port: 389
+source: atomic-red-team
+license: MIT
+command: |
+  Write-Output "aidversary-run:{marker}"
+  net group "Domain Admins" /domain
+requires:
+  - ejecucion(evildev, jdoe)
+  - credencial(evilcorp, jdoe)
+provides:
+  - descubrimiento_grupos(evilcorp)
+telemetry:
+  - description: Creacion de proceso net.exe enumerando grupos de dominio
+    logsource: sysmon
+    event_id: 1
+    indicators: ["net", "group", "/domain", "{marker}"]
+    native_query:
+      splunk: 'search index=sysmon host={host} EventCode=1 (net.exe OR net1.exe) group "{marker}"'
+expected_detections: []

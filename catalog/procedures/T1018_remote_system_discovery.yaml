@@ -1,0 +1,32 @@
+# T1018 - Remote System Discovery
+# Encadena de forma logica tras la enumeracion: localizar otros hosts (p.ej. el
+# DC) antes de ir a por credenciales de servicio.
+id: proc-remote-system-disc
+version: 1.0.0
+technique_id: T1018
+tactics: [discovery]
+name: Descubrimiento de sistemas remotos
+description: >
+  Enumera equipos del dominio. En muchos laboratorios esta telemetria no esta
+  instrumentada; sirve para mostrar el resultado "No registrado" (punto ciego).
+platform: windows
+executor: powershell
+risk: R1
+port: 389
+source: atomic-red-team
+license: MIT
+command: |
+  Write-Output "aidversary-run:{marker}"
+  net view /domain
+requires:
+  - ejecucion(evildev, jdoe)
+provides:
+  - descubrimiento_sistemas(evilcorp)
+telemetry:
+  - description: Creacion de proceso net.exe para enumerar sistemas del dominio
+    logsource: sysmon
+    event_id: 1
+    indicators: ["net", "view", "{marker}"]
+    native_query:
+      splunk: 'search index=sysmon host={host} EventCode=1 net view "{marker}"'
+expected_detections: []
