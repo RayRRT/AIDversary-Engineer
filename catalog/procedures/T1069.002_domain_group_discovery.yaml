@@ -28,5 +28,8 @@ telemetry:
     event_id: 1
     indicators: ["net", "group", "/domain", "{marker}"]
     native_query:
-      splunk: 'search index=sysmon host={host} EventCode=1 (net.exe OR net1.exe) group "{marker}"'
-expected_detections: []
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" (net.exe OR net1.exe) group'
+expected_detections:
+  - rule_name: AIDV Domain Group Enumeration
+    technique_id: T1069.002
+    description: net.exe enumerando grupos de dominio (Domain Admins).

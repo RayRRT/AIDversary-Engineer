@@ -7,8 +7,10 @@ technique_id: T1018
 tactics: [discovery]
 name: Descubrimiento de sistemas remotos
 description: >
-  Enumera equipos del dominio. En muchos laboratorios esta telemetria no esta
-  instrumentada; sirve para mostrar el resultado "No registrado" (punto ciego).
+  Enumera los controladores/sistemas del dominio con nltest (descubrimiento de
+  sistemas remotos). Deja telemetria de ejecucion (nltest.exe) que normalmente
+  ninguna regla cubre (resultado esperado: Registrado). Antes usaba
+  'net view /domain', que depende del servicio Browser (obsoleto) y da Error 6118.
 platform: windows
 executor: powershell
 risk: R1
@@ -17,16 +19,19 @@ source: atomic-red-team
 license: MIT
 command: |
   Write-Output "aidversary-run:{marker}"
-  net view /domain
+  nltest /dclist:evilcorp.net
 requires:
   - ejecucion(evildev, jdoe)
 provides:
   - descubrimiento_sistemas(evilcorp)
 telemetry:
-  - description: Creacion de proceso net.exe para enumerar sistemas del dominio
+  - description: Creacion de proceso nltest.exe para enumerar sistemas del dominio
     logsource: sysmon
     event_id: 1
-    indicators: ["net", "view", "{marker}"]
+    indicators: ["nltest", "dclist", "{marker}"]
     native_query:
-      splunk: 'search index=sysmon host={host} EventCode=1 net view "{marker}"'
-expected_detections: []
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" nltest'
+expected_detections:
+  - rule_name: AIDV Remote System Discovery nltest
+    technique_id: T1018
+    description: nltest enumerando controladores/sistemas del dominio.

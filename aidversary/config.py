@@ -41,10 +41,30 @@ class SplunkConfig:
     hec_url: str
     hec_token: str
     hec_index: str
+    # Mapeo logsource (del catalogo) -> indice real de Splunk (del despliegue).
+    # Se separan para portar entre entornos: en muchos labs Sysmon y Security
+    # caen en el mismo indice (p. ej. "wineventlog"); en otros van separados.
+    index_sysmon: str = "wineventlog"
+    index_security: str = "wineventlog"
+    # Indice resumen donde las reglas programadas escriben sus aciertos (alertas
+    # en vivo que el conector lee en fetch_alerts).
+    index_alerts: str = "aidversary_alerts"
 
     @property
     def configured(self) -> bool:
         return bool(self.host and self.token)
+
+    def index_for(self, logsource: str) -> str:
+        """Resuelve el indice de Splunk para un logsource del catalogo."""
+        ls = (logsource or "").strip().lower()
+        if ls in {"security", "wineventlog:security", "windows-security",
+                  "xmlwineventlog:security"}:
+            return self.index_security
+        if ls in {"sysmon", "microsoft-windows-sysmon/operational",
+                  "xmlwineventlog:microsoft-windows-sysmon/operational"}:
+            return self.index_sysmon
+        # Desconocido: por defecto el indice de Windows (Sysmon) del despliegue.
+        return self.index_sysmon
 
 
 @dataclass(frozen=True)
@@ -91,6 +111,9 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
             hec_url=env("AIDVERSARY_SPLUNK_HEC_URL", ""),
             hec_token=env("AIDVERSARY_SPLUNK_HEC_TOKEN", ""),
             hec_index=env("AIDVERSARY_SPLUNK_HEC_INDEX", "aidversary"),
+            index_sysmon=env("AIDVERSARY_SPLUNK_INDEX_SYSMON", "wineventlog"),
+            index_security=env("AIDVERSARY_SPLUNK_INDEX_SECURITY", "wineventlog"),
+            index_alerts=env("AIDVERSARY_SPLUNK_INDEX_ALERTS", "aidversary_alerts"),
         ),
         winrm=WinRMConfig(
             user=env("AIDVERSARY_WINRM_USER", ""),

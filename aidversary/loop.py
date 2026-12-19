@@ -211,22 +211,30 @@ class EmulationLoop:
         self._wait(lag)
 
         # Paso 6: Consultar (dos preguntas distintas al SIEM).
-        window = self._window(exec_result.started_at, exec_result.ended_at, lag)
-        telem_events, alerts, siem_error = self._query(proc, window, host, marker, run)
+        # Ventana ESTRECHA para telemetria (los eventos de proceso se indexan
+        # rapido; una ventana amplia abriria la puerta a falsos positivos en la
+        # telemetria correlacionada por ventana, p. ej. 4769 sin marcador).
+        # Ventana AMPLIA para alertas (una notable puede saltar minutos despues).
+        telem_window = self._window(exec_result.started_at, exec_result.ended_at, lag,
+                                    forward=min(self.wait_max_seconds, 120.0))
+        alert_window = self._window(exec_result.started_at, exec_result.ended_at, lag,
+                                    forward=self.wait_max_seconds)
+        telem_events, alerts, siem_error = self._query(
+            proc, telem_window, alert_window, host, marker, run)
 
         # Paso 7: Puntuar.
         rule_matches = 0
-        if (not telem_events) is False and self.siem.capabilities.supports_rule_test and proc.expected_detections:
-            # Si llego telemetria pero no alerto, probar si una regla coincidiria.
-            if not alerts:
+        if telem_events and not alerts and self.siem.capabilities.supports_rule_test \
+                and proc.expected_detections:
+            # Llego telemetria pero no alerto: ¿coincidiria una regla CONOCIDA
+            # con nuestra actividad? Se prueba la regla REAL por su nombre, no la
+            # consulta de telemetria (eso daria un 'detectado' falso).
+            for det in proc.expected_detections:
                 try:
-                    rule_matches = self.siem.test_rule(
-                        proc.telemetry[0].native_query.get(self.siem.name, marker)
-                        if proc.telemetry else marker,
-                        window,
-                    )
+                    rule_matches += self.siem.test_detection(
+                        det.rule_name, telem_window, host, marker)
                 except NotImplementedError:
-                    rule_matches = 0
+                    pass
 
         scoring = run_scoring(ScoringInput(
             blocked=exec_result.blocked,
@@ -268,13 +276,14 @@ class EmulationLoop:
 
     # -- helpers -----------------------------------------------------------
 
-    def _query(self, proc: Procedure, window: TimeWindow, host: str, marker: str, run: Run):
+    def _query(self, proc: Procedure, telem_window: TimeWindow,
+               alert_window: TimeWindow, host: str, marker: str, run: Run):
         siem_error = False
         telem_events = []
         alerts: list[DetectionHit] = []
         try:
             for exp in proc.telemetry or ():
-                evs = self.siem.search_telemetry(exp, window, host, marker)
+                evs = self.siem.search_telemetry(exp, telem_window, host, marker)
                 telem_events.extend(evs)
                 self.store.save_observation(Observation(
                     run_id=marker, siem=self.siem.name, question="telemetry",
@@ -284,7 +293,7 @@ class EmulationLoop:
                     ingest_lag_seconds=self.siem.ingest_lag(exp.logsource),
                 ))
             if self.siem.capabilities.supports_alerts:
-                alerts = self.siem.fetch_alerts(window, host, marker)
+                alerts = self.siem.fetch_alerts(alert_window, host, marker)
                 for hit in alerts:
                     self.store.save_hit(hit)
                 self.store.save_observation(Observation(
@@ -305,13 +314,18 @@ class EmulationLoop:
         if delay > 0:
             time.sleep(delay)
 
-    def _window(self, start: datetime | None, end: datetime | None, lag: float) -> TimeWindow:
+    def _window(self, start: datetime | None, end: datetime | None, lag: float,
+                forward: float | None = None) -> TimeWindow:
         start = start or datetime.now(timezone.utc)
         end = end or datetime.now(timezone.utc)
-        # La ventana usa el reloj del host y amplia por el retraso de ingesta.
+        # La ventana usa el reloj del host y amplia hacia delante por el retraso
+        # de ingesta mas un margen (``forward``), distinto para telemetria
+        # (estrecho) y alertas (amplio).
+        if forward is None:
+            forward = self.wait_max_seconds
         return TimeWindow(
             earliest=start - timedelta(seconds=30),
-            latest=end + timedelta(seconds=lag + self.wait_max_seconds),
+            latest=end + timedelta(seconds=lag + forward),
         )
 
     def _host_ip(self, host: str) -> str | None:

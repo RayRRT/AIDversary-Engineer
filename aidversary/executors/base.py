@@ -38,13 +38,23 @@ class ExecResult:
         return bool(self.error)
 
 
-def render_command(proc: Procedure, marker: str, params: dict[str, str] | None = None) -> str:
-    """Sustituye {marker} y los {parametros} en el comando del procedimiento."""
+def render_command(
+    proc: Procedure,
+    marker: str,
+    params: dict[str, str] | None = None,
+    script: str | None = None,
+) -> str:
+    """Sustituye {marker} y los {parametros} en un script del procedimiento.
+
+    Por defecto renderiza ``proc.command``; con ``script`` se puede renderizar
+    otro texto del mismo procedimiento (p. ej. ``proc.cleanup``) con las mismas
+    sustituciones.
+    """
     values = dict(proc.parameters)
     if params:
         values.update(params)
     values["marker"] = marker
-    cmd = proc.command
+    cmd = proc.command if script is None else script
     for key, val in values.items():
         cmd = cmd.replace("{" + key + "}", str(val))
     return cmd

@@ -112,7 +112,8 @@ class SimulatedExecutor(Executor):
         now = datetime.now(timezone.utc)
         # La limpieza simulada siempre tiene exito (sin residuos).
         return ExecResult(
-            run_id=marker, command=render_command(proc, marker) if proc.cleanup else "",
+            run_id=marker,
+            command=render_command(proc, marker, script=proc.cleanup) if proc.cleanup else "",
             user=user, pid=4243, exit_code=0, stdout="[sim] limpieza ok\n",
             stdout_hash="", started_at=now, ended_at=now,
         )

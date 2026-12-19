@@ -152,11 +152,13 @@ def cmd_run(args) -> int:
     host = args.host or (scope.allowed_hosts[0] if scope.allowed_hosts else "evildev")
     user = args.user or config.winrm.user or "jdoe"
 
+    default_wait = 0.0 if not real else 5.0
+    wait_min = args.wait_min if args.wait_min is not None else default_wait
     loop = EmulationLoop(
         scope=scope, signing_key=config.scope_signing_key, catalog=catalog,
         executor=executor, siem=siem, store=store, trace=trace, kill_switch=kill,
         default_host=host, default_user=user,
-        wait_min_seconds=0.0 if not real else 5.0,
+        wait_min_seconds=wait_min,
     )
 
     mode = "REAL (WinRM + Splunk)" if real else "SIMULADO (sin laboratorio)"
@@ -249,6 +251,10 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--host", help="host objetivo (por defecto, el primero del alcance)")
     rn.add_argument("--user", help="usuario para la ejecucion")
     rn.add_argument("--max-steps", type=int, default=100)
+    rn.add_argument("--wait-min", type=float, default=None,
+                    help="segundos minimos de espera antes de consultar el SIEM "
+                         "(sube el suelo de la espera adaptativa; util para dar "
+                         "tiempo a que disparen alertas programadas)")
     rn.add_argument("--kill-after", type=int, default=None,
                     help="demo: activar el kill switch tras N ejecuciones")
     rn.set_defaults(func=cmd_run)

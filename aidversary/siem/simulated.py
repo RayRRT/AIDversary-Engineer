@@ -105,3 +105,13 @@ class SimulatedSiem(SiemConnector):
     def test_rule(self, query: str, window: TimeWindow) -> int:
         # Simulacion simple: cuenta eventos cuyo marcador aparece en la consulta.
         return sum(1 for ev in self._telemetry if ev.marker and ev.marker in query)
+
+    def test_detection(self, rule_name: str, window: TimeWindow,
+                       host: str, marker: str) -> int:
+        """Simulacion: una regla "coincide" si se emitio una alerta con ese
+        nombre para este marcador (reglas registradas via ``rules``). No fabrica
+        coincidencias a partir de la telemetria."""
+        names = {r.name for r in self._rules if r.enabled}
+        if rule_name not in names:
+            return 0
+        return sum(1 for a in self._alerts if a.run_id == marker and a.rule == rule_name)

@@ -4,3 +4,4 @@
 PyYAML>=6.0          # catalogo de procedimientos en YAML (compatible Atomic Red Team)
 requests>=2.31       # conector Splunk por su API REST (puerto 8089) y HEC
 pywinrm>=0.4.3       # ejecucion remota por WinRM sin instalar nada en los hosts
+requests-credssp>=2.0.0  # transporte CredSSP (delegacion/doble salto para tecnicas de dominio)

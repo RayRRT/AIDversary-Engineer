@@ -89,6 +89,16 @@ class SiemConnector(ABC):
         """Numero de coincidencias de una consulta sin desplegarla. Opcional."""
         raise NotImplementedError("este conector no soporta test_rule")
 
+    def test_detection(self, rule_name: str, window: TimeWindow,
+                       host: str, marker: str) -> int:
+        """¿Coincidiria la regla conocida ``rule_name`` con nuestra actividad?
+
+        Devuelve el numero de coincidencias de la regla real sobre la ventana,
+        acotadas a nuestro run. 0 si la regla no se puede resolver: no se fabrica
+        un 'detectado'. Opcional.
+        """
+        raise NotImplementedError("este conector no soporta test_detection")
+
     def deploy_rule(self, rule: DetectionRule) -> str:
         """Despliega una regla (fase tardia, solo con aprobacion). Opcional."""
         raise NotImplementedError("este conector no soporta deploy_rule")

@@ -28,6 +28,11 @@ telemetry:
     logsource: sysmon
     event_id: 1
     indicators: ["net", "user", "/domain", "{marker}"]
+    # net.exe hereda el marcador en ParentCommandLine (su padre es el PowerShell
+    # con el marcador literal). Termino pleno: no depende de extracciones.
     native_query:
-      splunk: 'search index=sysmon host={host} EventCode=1 (net.exe OR net1.exe) "{marker}"'
-expected_detections: []
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" (net.exe OR net1.exe)'
+expected_detections:
+  - rule_name: AIDV Domain Account Enumeration
+    technique_id: T1087.002
+    description: net.exe enumerando cuentas de dominio.

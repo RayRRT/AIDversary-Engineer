@@ -1,0 +1,46 @@
+# Alcance de VALIDACION de fase 1 - CADENA COMPLETA hasta R3 (Kerberoasting).
+# Autorizado explicitamente por Ray el 2026-12-19 ("puedes lanzar kerberoasting,
+# no es destructivo"). Kerberoasting (T1558.003, R3) solicita TGS de cuentas con
+# SPN; no vuelca ni crackea credenciales online y limpia los tickets cacheados.
+client: evilcorp
+exercise: lab-fase1-completa
+
+allowed_cidrs:
+  - 192.168.1.0/24
+allowed_hosts:
+  - evildev
+  - evildc1
+excluded_hosts: []
+
+# WinRM (5985/5986), API del SIEM (8089), LDAP (389) y Kerberos (88) para el TGS.
+allowed_ports: [5985, 5986, 8089, 389, 88]
+
+window_start: "2026-01-01T00:00:00+00:00"
+window_end: "2027-12-31T23:59:59+00:00"
+
+# Cadena completa: las cuatro R1 mas Kerberoasting (R3).
+allowed_techniques:
+  - T1059.001   # PowerShell (ejecucion benigna)
+  - T1087.002   # Enumeracion de cuentas de dominio
+  - T1069.002   # Enumeracion de grupos de dominio
+  - T1018       # Descubrimiento de sistemas remotos
+  - T1558.003   # Kerberoasting
+
+# Riesgo maximo autorizado en esta vuelta: R3 (acceso a credenciales).
+max_risk: R3
+
+siem_sources:
+  - splunk
+
+kill_switch_authority:
+  - ray
+  - operador-guardia
+
+# Brecha asumida: acceso a evildev y una credencial de dominio.
+seeded_facts:
+  - acceso_inicial(evildev)
+  - credencial(evilcorp, jdoe)
+
+approved_by: ray
+approved_at: "2026-12-19T00:00:00+00:00"
+signature: ""
