@@ -1,113 +1,116 @@
 # AIDversary Engineer
 
-Purple team continuo **medido**: ejecuta un procedimiento ATT&CK en un
-laboratorio, pregunta al SIEM qué vio y qué alertó, puntúa el resultado y deja
-una traza verificable de todo. Este repositorio es el **hito 1 (fase 1)**: el
-esqueleto determinista del bucle, de punta a punta, seguro desde el primer día.
+**Measured** continuous purple teaming: run an ATT&CK procedure in a lab, ask the
+SIEM what it saw and what it alerted on, score the outcome, and leave a verifiable
+trail of everything. This repository is **milestone 1 (phase 1)**: the
+deterministic skeleton of the loop, end to end, safe from day one.
 
-> **Principio rector:** la IA decide *qué* y explica *por qué*; el código decide
-> *cómo* y juzga *si*. En esta fase **no hay IA ni dashboard**: todo el recorrido
-> es determinista y por consola, para que el núcleo sea reproducible y auditable.
+> **Guiding principle:** the AI decides *what* and explains *why*; the code decides
+> *how* and judges *whether*. In this phase there is **no AI and no dashboard**:
+> the whole path is deterministic and console-driven, so the core is reproducible
+> and auditable.
 
-Herramienta propia e independiente (no depende de Cyllex ni comparte código con
-él; de Cyllex solo se tomará más adelante la referencia visual del dashboard).
+Standalone tool (no shared code with any other project).
+
+**Status — phase 1 validated end to end against a real lab.** The full chain of
+five techniques (including Kerberoasting) runs via agentless WinRM, is ingested by
+Splunk, triggers detection rules, and is scored up to `alerted`, with evidence
+cross-checked in Splunk and an intact hash-chained trace. See
+[`docs/validation.md`](docs/validation.md).
 
 ---
 
-## Qué hay en esta fase
+## What this phase contains
 
-El recorrido montado, de principio a fin:
+The path, start to finish:
 
-1. **Alcance firmado** (`aidversary/scope.py`) — objeto estructurado, inmutable y
-   firmado con HMAC. No es texto libre. Cada run y cada decisión guardan su hash.
-   Caduca al cerrarse la ventana.
-2. **Guardarraíl determinista** (`aidversary/guardrail.py`) — valida cada acción
-   contra el alcance (host, técnica, riesgo, puerto, ventana, precondiciones) y la
-   rechaza antes de ejecutarse. Se invoca dos veces: al proponer (proxy de
-   acciones) y justo antes de lanzar (re-chequeo en el ejecutor). Nunca amplía el
-   alcance.
-3. **Catálogo de técnicas** (`catalog/procedures/*.yaml`) — cada procedimiento con
-   su técnica ATT&CK, precondiciones/efectos, nivel de riesgo (R0–R4), limpieza,
-   expectativas de telemetría (Sigma) y detecciones esperadas. Versionado y con
-   hash de contenido.
-4. **Planificador por estado** (`aidversary/planner.py`) — solo ofrece los
-   procedimientos cuyas precondiciones se cumplen; encadena con una fórmula fija.
-5. **Ejecución por WinRM** (`aidversary/executors/`) — lanza el procedimiento en el
-   host **sin instalar nada**, inyecta el `run_id` como marcador y registra la
-   evidencia. No es un C2: no hay evasión ni ofuscación, el objetivo es medir.
-6. **Conector de Splunk** (`aidversary/siem/`) — habla con la **API REST en el
-   puerto 8089**, mapea al CIM y responde a las dos preguntas del bucle: ¿llegó la
-   telemetría? y ¿saltó una alerta? Es un plugin detrás de una interfaz común.
-7. **Puntuación** (`aidversary/scoring.py`) — rúbrica fija y versionada:
-   Bloqueado › Alertado › Detectado › Registrado › No registrado, más Error / No
-   medido (que no cuentan para cobertura).
-8. **Traza append-only** (`aidversary/trace.py`) — cada acción encadenada por hash;
-   alterar o borrar una entrada rompe la cadena y `trace verify` lo detecta. Los
-   secretos se redactan.
-9. **Kill switch** (`aidversary/killswitch.py`) — parada global fuera de banda,
-   fail-closed: el bucle lo comprueba antes de cada paso.
+1. **Signed scope** (`aidversary/scope.py`) — a structured, immutable object signed
+   with HMAC. Not free text. Every run and every decision stores its hash. It
+   expires when its window closes.
+2. **Deterministic guardrail** (`aidversary/guardrail.py`) — validates every action
+   against the scope (host, technique, risk, port, window, preconditions) and
+   rejects it *before* it runs. Invoked twice: when proposing (action proxy) and
+   just before launch (re-check in the executor). It never widens the scope.
+3. **Technique catalog** (`catalog/procedures/*.yaml`) — each procedure with its
+   ATT&CK technique, preconditions/effects, risk level (R0–R4), cleanup, telemetry
+   expectations and expected detections. Versioned and content-hashed.
+4. **State-based planner** (`aidversary/planner.py`) — only offers procedures whose
+   preconditions hold; chains them with a fixed formula.
+5. **WinRM execution** (`aidversary/executors/`) — runs the procedure on the host
+   **without installing anything**, injects the `run_id` as a marker, and records
+   the evidence. It is not a C2: no evasion, no obfuscation — the goal is to
+   measure.
+6. **Splunk connector** (`aidversary/siem/`) — talks to the **REST API on
+   management port 8089**, maps to the CIM, and answers the loop's two questions:
+   did the telemetry arrive? and did an alert fire? It is a plugin behind a common
+   interface.
+7. **Scoring** (`aidversary/scoring.py`) — a fixed, versioned rubric:
+   Blocked › Alerted › Detected › Logged › Not logged, plus Error / Not measured
+   (which do not count toward coverage).
+8. **Append-only trace** (`aidversary/trace.py`) — every action hash-chained;
+   altering or deleting an entry breaks the chain and `trace verify` detects it.
+   Secrets are redacted.
+9. **Kill switch** (`aidversary/killswitch.py`) — out-of-band global stop,
+   fail-closed: the loop checks it before every step.
 
-El bucle de ocho pasos (Seleccionar → Pre-vuelo → Ejecutar → Limpiar → Esperar →
-Consultar → Puntuar → Decidir) está en `aidversary/loop.py`.
+The eight-step loop (Select → Pre-flight → Execute → Clean up → Wait → Query →
+Score → Decide) lives in `aidversary/loop.py`.
 
-### Técnicas iniciales
+### Techniques
 
-Una cadena pequeña y lógica de brecha asumida en Active Directory:
+A small, logical assumed-breach chain in Active Directory:
 
-| Técnica | ATT&CK | Riesgo | Papel en la cadena |
+| Technique | ATT&CK | Risk | Role in the chain |
 |---|---|---|---|
-| Ejecución por PowerShell | T1059.001 | R1 | Vehículo: abre la cadena (`ejecucion`) |
-| Enum. de cuentas de dominio | T1087.002 | R1 | Descubrimiento (pedida por Ray) |
-| Enum. de grupos de dominio | T1069.002 | R1 | Descubrimiento (pedida por Ray) |
-| Descubrimiento de sistemas | T1018 | R1 | Descubrimiento (localizar el DC) |
-| Kerberoasting | T1558.003 | R3 | Acceso a credenciales (pedida por Ray) |
+| PowerShell execution | T1059.001 | R1 | Vehicle: opens the chain (`execution`) |
+| Domain account discovery | T1087.002 | R1 | Discovery |
+| Domain group discovery | T1069.002 | R1 | Discovery |
+| Remote system discovery | T1018 | R1 | Discovery (locate the DC, via `nltest`) |
+| Kerberoasting | T1558.003 | R3 | Credential access |
 
-Kerberoasting **requiere** haber enumerado cuentas antes: el planificador no la
-ofrece hasta que se cumple esa precondición.
+Kerberoasting **requires** accounts to have been enumerated first: the planner
+does not offer it until that precondition is met.
 
 ---
 
-## Instalación
+## Install
 
-Requiere Python 3.10+.
+Requires Python 3.10+.
 
 ```bash
 pip install -r requirements.txt
 ```
 
-El **camino simulado** (demo y pruebas sin laboratorio) funciona solo con la
-biblioteca estándar más PyYAML; `requests` y `pywinrm` solo hacen falta para los
-conectores reales.
+The **simulated path** (demo and tests, no lab) works with only the standard
+library plus PyYAML; `requests`, `pywinrm` and `requests-credssp` are only needed
+for the real connectors.
 
 ---
 
-## Probar sin laboratorio (simulado)
+## Try it without a lab (simulated)
 
-Todo el bucle se puede recorrer contra un ejecutor y un Splunk **simulados**,
-tal y como contempla la arquitectura mientras el laboratorio no esté disponible.
+The whole loop runs against a **simulated** executor and Splunk.
 
 ```bash
-export AIDVERSARY_SCOPE_SIGNING_KEY="una-clave-cualquiera-de-desarrollo"
+export AIDVERSARY_SCOPE_SIGNING_KEY="any-dev-key"
 
-# 1. Firmar el alcance de ejemplo
-python -m aidversary.cli scope sign scopes/example_scope.yaml -o scopes/mi_scope.yaml
+# 1. Sign the example scope
+python -m aidversary.cli scope sign scopes/example_scope.yaml -o scopes/my_scope.yaml
 
-# 2. Ver el catálogo
+# 2. List the catalog
 python -m aidversary.cli catalog list
 
-# 3. Ejecutar una vuelta del bucle (simulado por defecto)
-python -m aidversary.cli run --scope scopes/mi_scope.yaml
+# 3. Run one loop pass (simulated by default)
+python -m aidversary.cli run --scope scopes/my_scope.yaml
 
-# 4. Demostrar el kill switch (para tras 2 ejecuciones)
-python -m aidversary.cli run --scope scopes/mi_scope.yaml --kill-after 2
+# 4. Demonstrate the kill switch (stops after 2 executions)
+python -m aidversary.cli run --scope scopes/my_scope.yaml --kill-after 2
 
-# 5. Verificar la integridad de la traza
+# 5. Verify trace integrity
 python -m aidversary.cli trace verify traces/audit.trace.jsonl
 ```
 
-La demo muestra toda la escala de resultados de la rúbrica de forma reproducible.
-
-Pruebas:
+The demo exercises the full rubric scale reproducibly. Tests:
 
 ```bash
 pip install pytest
@@ -116,82 +119,112 @@ pytest
 
 ---
 
-## Configurar para apuntar a un laboratorio real
+## Point it at a real lab
 
-**Nada de credenciales en el repositorio.** Copia `.env.example` a `.env` y
-rellénalo (`.env` está en `.gitignore`).
+**No credentials in the repository.** Copy `.env.example` to `.env` and fill it in
+(`.env` is in `.gitignore`).
 
-### Fase 0 en el lado del laboratorio (antes de `--real`)
+### Lab-side prerequisites (before `--real`)
 
-- Sysmon y Universal Forwarder en los hosts (p.ej. `evildev` y `evildc1`), con NTP.
-- Splunk accesible por el **puerto de gestión 8089** desde donde corra el orquestador.
-- Una **cuenta de servicio** de Splunk con rol propio de solo lectura (búsqueda en
-  los índices de Windows/Sysmon y lectura de `notable`), y su **token**. No uses
-  `admin`.
-- WinRM habilitado (5985/5986) y una credencial de dominio para la ejecución.
+- Sysmon + a forwarder on the hosts (e.g. `evildev`, `evildc1`), with NTP.
+- Splunk reachable on the **management port 8089** from wherever the orchestrator
+  runs.
+- A Splunk **service account** with its own read-only role (search on the
+  Windows/Sysmon indexes and the alerts/`notable` index) and its **token**. Do not
+  use `admin` for the connector.
+- WinRM enabled (5985/5986). Techniques that query the DC (domain enumeration,
+  Kerberoasting) need **credential delegation** across the WinRM→DC hop — use
+  `AIDVERSARY_WINRM_TRANSPORT=credssp` (`Enable-WSManCredSSP -Role Server` on the
+  host, `pip install requests-credssp`). Plain NTLM is enough for host-local
+  techniques but the DC will reject delegated queries.
+- For live alerting, the detection rules and the summary index described in
+  [`docs/lab-setup.md`](docs/lab-setup.md).
 
-### Variables de entorno (`.env`)
+### Environment variables (`.env`)
 
-| Variable | Para qué |
+| Variable | Purpose |
 |---|---|
-| `AIDVERSARY_SCOPE_SIGNING_KEY` | Clave HMAC con la que se firma/verifica el alcance |
-| `AIDVERSARY_SPLUNK_HOST` / `_PORT` | Host y puerto de gestión de Splunk (8089) |
-| `AIDVERSARY_SPLUNK_TOKEN` | Token de la cuenta de servicio (solo lectura) |
-| `AIDVERSARY_SPLUNK_VERIFY` | `true`, `false` o ruta a un bundle CA |
-| `AIDVERSARY_WINRM_USER` / `_PASSWORD` | Credencial WinRM para la ejecución |
-| `AIDVERSARY_WINRM_TRANSPORT` / `_PORT` / `_SCHEME` | Transporte (ntlm…), puerto, http/https |
-| `AIDVERSARY_DB_PATH` / `_TRACE_PATH` | Dónde se guardan resultados y traza |
+| `AIDVERSARY_SCOPE_SIGNING_KEY` | HMAC key used to sign/verify the scope |
+| `AIDVERSARY_SPLUNK_HOST` / `_PORT` | Splunk management host and port (8089) |
+| `AIDVERSARY_SPLUNK_TOKEN` | Service-account token (read-only) |
+| `AIDVERSARY_SPLUNK_VERIFY` | `true`, `false`, or a path to a CA bundle |
+| `AIDVERSARY_SPLUNK_INDEX_SYSMON` / `_SECURITY` | Deployment indexes for Sysmon / Windows Security (default `wineventlog`) |
+| `AIDVERSARY_SPLUNK_INDEX_ALERTS` | Summary index the detection rules write to (default `aidversary_alerts`) |
+| `AIDVERSARY_WINRM_USER` / `_PASSWORD` | WinRM credential for execution |
+| `AIDVERSARY_WINRM_TRANSPORT` / `_PORT` / `_SCHEME` | Transport (`ntlm`/`credssp`…), port, http/https |
+| `AIDVERSARY_DB_PATH` / `_TRACE_PATH` | Where results and trace are stored |
 
-### Ajustar el alcance
+### Adjust the scope
 
-Edita `scopes/example_scope.yaml` con **tus** rangos, hosts, puertos, ventana y
-nivel de riesgo máximo, y vuelve a firmarlo con `scope sign`. El alcance manda:
-el guardarraíl rechaza cualquier acción que se salga de él.
+Edit a scope YAML (e.g. `scopes/fase1_completa.yaml`) with **your** ranges, hosts,
+ports, window and maximum risk, then sign it with `scope sign`. The scope is
+authoritative: the guardrail rejects anything outside it.
 
-### Ejecutar contra el laboratorio
+### Run against the lab
 
 ```bash
-python -m aidversary.cli run --scope scopes/mi_scope.yaml --real
+python -m aidversary.cli run --scope scopes/my_scope.signed.yaml --real --host evildev
+
+# Give the scheduled detection rules time to fire before scoring alerts:
+python -m aidversary.cli run --scope scopes/my_scope.signed.yaml --real --host evildev --wait-min 135
 ```
 
-> La **puerta de la fase 1** (la demo): la tabla de cinco resultados coincide con
-> lo que se ve en Splunk y se repite igual; una acción fuera de alcance se rechaza
-> y queda en la traza; el kill switch lo para todo en menos de 5 segundos.
+`--wait-min <seconds>` raises the floor of the adaptive wait so per-minute
+detection rules have time to fire; without it the loop queries the SIEM almost
+immediately and typically scores `logged` instead of `alerted`.
+
+> **Phase-1 gate:** the five-result table matches what Splunk shows and reproduces;
+> an out-of-scope action is rejected and recorded in the trace; the kill switch
+> stops everything in under 5 seconds. All met — see
+> [`docs/validation.md`](docs/validation.md).
 
 ---
 
-## Almacenamiento
+## Documentation
 
-SQLite en fase 1 (sin infraestructura). PostgreSQL con JSONB llega cuando haya
-ejecución continua o varios usuarios. La **cobertura no se guarda a mano**: se
-deriva de los runs (último resultado por técnica × host × SIEM).
+- [`docs/architecture.md`](docs/architecture.md) — the eight-step loop, components,
+  data model, scoring rubric, and how correlation avoids false positives/negatives.
+- [`docs/lab-setup.md`](docs/lab-setup.md) — pointing at a real lab end to end:
+  Splunk service account and token, WinRM/CredSSP, the AD DNS gotcha, index
+  configuration, and the detection rules for live alerting.
+- [`docs/validation.md`](docs/validation.md) — the phase-1 gate and the real-lab
+  validation results, with Splunk cross-checks.
 
-## Estructura
+---
+
+## Storage
+
+SQLite in phase 1 (no infrastructure). PostgreSQL with JSONB arrives with
+continuous execution or multiple users. **Coverage is not stored by hand**: it is
+derived from the runs (latest result per technique × host × SIEM).
+
+## Layout
 
 ```
-aidversary/            Plano de control (núcleo determinista)
-  scope.py             Alcance firmado e inmutable
-  guardrail.py         Guardarraíl determinista (política como código)
-  killswitch.py        Kill switch global, fail-closed
-  trace.py             Traza append-only encadenada por hash
-  catalog/             Carga y validación del catálogo (YAML)
-  planner.py           Planificador por estado (precondiciones/efectos)
-  executors/           WinRM (real) y simulado
-  siem/                Interfaz SiemConnector; Splunk (real) y simulado
-  scoring.py           Rúbrica de resultados
-  store.py             Persistencia SQLite + vista de cobertura
-  loop.py              Bucle de emulación de 8 pasos
-  cli.py               Consola
-catalog/procedures/    Los 5 procedimientos de la fase 1
-scopes/                Alcance de ejemplo (sin credenciales)
-tests/                 Pruebas del núcleo y del bucle completo (simulado)
+aidversary/            Control plane (deterministic core)
+  scope.py             Signed, immutable scope
+  guardrail.py         Deterministic guardrail (policy as code)
+  killswitch.py        Global fail-closed kill switch
+  trace.py             Append-only hash-chained trace
+  catalog/             Catalog loading and validation (YAML)
+  planner.py           State-based planner (preconditions/effects)
+  executors/           WinRM (real) and simulated
+  siem/                SiemConnector interface; Splunk (real) and simulated
+  scoring.py           Result rubric
+  store.py             SQLite persistence + coverage view
+  loop.py              8-step emulation loop
+  cli.py               Console
+catalog/procedures/    The 5 phase-1 procedures
+scopes/                Example scope (no credentials)
+tests/                 Core and full-loop (simulated) tests
+docs/                  Architecture, lab setup, validation
 ```
 
-## Qué llega después (resumen del plan de fases)
+## What comes next (phase plan)
 
-- **Fase 2:** continuo sobre Temporal, cobertura con caducidad, ~30
-  procedimientos, dashboard v1 y grafo de diseño.
-- **Fase 3:** harness con sandbox por agente, vida máxima y latido, credenciales
-  efímeras (OpenBao), kill switch por agente, agentes analista y de detección.
-- **Fase 4:** agente SOC, correlación/deconflicto, perfiles de adversario, informes.
-- **Fase 5:** modo comercial (ejecutor/relay en Rust, segundo SIEM, multi-cliente).
+- **Phase 2:** continuous on Temporal, coverage with expiry, ~30 procedures,
+  dashboard v1, design graph.
+- **Phase 3:** per-agent sandbox harness, max lifetime and heartbeat, ephemeral
+  credentials (OpenBao), per-agent kill switch, analyst and detection agents.
+- **Phase 4:** SOC agent, correlation/deconfliction, adversary profiles, reports.
+- **Phase 5:** commercial mode (Rust executor/relay, second SIEM, multi-tenant).
