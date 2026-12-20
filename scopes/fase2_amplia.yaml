@@ -1,0 +1,42 @@
+# Alcance de FASE 2 - catalogo ampliado (~32 tecnicas) en el laboratorio propio.
+# Cadena completa de emulacion benigna: ejecucion -> descubrimiento -> persistencia
+# -> elevacion -> acceso a credenciales -> movimiento lateral -> coleccion -> C2/exfil.
+# Autorizado por Ray en su laboratorio (evilcorp.net). Todo reversible y con limpieza.
+client: evilcorp
+exercise: lab-fase2-amplia
+
+allowed_cidrs:
+  - 192.168.1.0/24
+allowed_hosts:
+  - evildev
+  - evildc1
+excluded_hosts: []
+
+# WinRM (5985/5986), SIEM (8089), LDAP (389), Kerberos (88), SMB (445), DNS (53),
+# HTTP (80) para los procedimientos de lateral, C2 y exfiltracion benignos.
+allowed_ports: [53, 80, 88, 389, 445, 5985, 5986, 8089]
+
+window_start: "2026-01-01T00:00:00+00:00"
+window_end: "2027-12-31T23:59:59+00:00"
+
+# Vacio = cualquier tecnica del catalogo del ejercicio (la 'caja' la fija el riesgo).
+allowed_techniques: []
+
+# Riesgo maximo autorizado: R3 (acceso a credenciales, lateral, C2). Nada R4.
+max_risk: R3
+
+siem_sources:
+  - splunk
+
+kill_switch_authority:
+  - ray
+  - operador-guardia
+
+# Brecha asumida: acceso a evildev y una credencial de dominio.
+seeded_facts:
+  - acceso_inicial(evildev)
+  - credencial(evilcorp, jdoe)
+
+approved_by: ray
+approved_at: "2026-12-19T00:00:00+00:00"
+signature: ""

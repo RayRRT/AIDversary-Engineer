@@ -1,0 +1,32 @@
+# T1007 - Descubrimiento de servicios del sistema
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-service-disc
+version: 1.0.0
+technique_id: T1007
+tactics: [discovery]
+name: 'Descubrimiento de servicios del sistema'
+description: 'Descubrimiento de servicios del sistema (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R1
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c sc query type= service state= all | Out-Null
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'descubrimiento_servicios(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: sc.exe'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'sc.exe']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" sc.exe'
+expected_detections:
+  - rule_name: 'AIDV System Service Discovery'
+    technique_id: T1007
+    description: 'Deteccion de Descubrimiento de servicios del sistema.'

@@ -1,0 +1,38 @@
+# T1021.006 - Movimiento lateral por WinRM
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-winrm-lateral
+version: 1.0.0
+technique_id: T1021.006
+tactics: [lateral-movement]
+name: 'Movimiento lateral por WinRM'
+description: 'Movimiento lateral por WinRM (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R3
+source: propio
+license: interno
+port: 5985
+command: |
+  Write-Output "aidversary-run:{marker}"
+  powershell -Command "Write-Output aidversary-run:{marker}; Invoke-Command -ComputerName evildc1 -ScriptBlock { whoami }"
+cleanup: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c echo aidversary-cleanup:{marker} (sin residuo local que limpiar)
+cleanup_verify: 'cmd /c echo verificado-sin-residuo:{marker}'
+requires:
+  - 'credencial(evilcorp, jdoe)'
+  - 'descubrimiento_sistemas(evilcorp)'
+provides:
+  - 'acceso_remoto(evildc1)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: wsmprovhost'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'wsmprovhost']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" wsmprovhost'
+expected_detections:
+  - rule_name: 'AIDV WinRM Lateral Movement'
+    technique_id: T1021.006
+    description: 'Deteccion de Movimiento lateral por WinRM.'

@@ -1,0 +1,38 @@
+# T1021.002 - Movimiento lateral por recursos admin (SMB)
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-smb-admin-share
+version: 1.0.0
+technique_id: T1021.002
+tactics: [lateral-movement]
+name: 'Movimiento lateral por recursos admin (SMB)'
+description: 'Movimiento lateral por recursos admin (SMB) (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R3
+source: propio
+license: interno
+port: 445
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c echo aidversary-run:{marker} & net use \\evildc1\C$ /user:evilcorp\jdoe
+cleanup: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c net use \\evildc1\C$ /delete
+cleanup_verify: 'cmd /c net use'
+requires:
+  - 'credencial(evilcorp, jdoe)'
+  - 'descubrimiento_sistemas(evilcorp)'
+provides:
+  - 'acceso_remoto(evildc1)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: net.exe'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'net.exe']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" net.exe'
+expected_detections:
+  - rule_name: 'AIDV SMB Admin Share Access'
+    technique_id: T1021.002
+    description: 'Deteccion de Movimiento lateral por recursos admin (SMB).'

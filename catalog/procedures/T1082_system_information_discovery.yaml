@@ -1,0 +1,32 @@
+# T1082 - Descubrimiento de informacion del sistema
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-system-info
+version: 1.0.0
+technique_id: T1082
+tactics: [discovery]
+name: 'Descubrimiento de informacion del sistema'
+description: 'Descubrimiento de informacion del sistema (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R1
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c systeminfo | Out-Null
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'descubrimiento_sistema(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: systeminfo'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'systeminfo']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" systeminfo'
+expected_detections:
+  - rule_name: 'AIDV System Information Discovery'
+    technique_id: T1082
+    description: 'Deteccion de Descubrimiento de informacion del sistema.'

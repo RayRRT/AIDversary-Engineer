@@ -1,0 +1,28 @@
+# Roadmap build log (overnight autonomous session)
+
+Honest, running log of what got built, what is tested, and what is a documented
+seam (interface + local provider, needs external infra/your decision to be
+"production"). See `roadmap-design.md` for the decisions behind each piece.
+
+Legend: ✅ done & tested offline · 🧩 seam (works locally, prod adapter documented)
+· ⏭️ not attempted.
+
+---
+
+## Phase 2 — ✅ complete, tested
+
+| Piece | State | Evidence |
+|---|---|---|
+| Coverage with expiry | ✅ | `aidversary/coverage.py`, `tests/test_coverage.py` (5 tests) |
+| ~30 procedures | ✅ | 27 new YAMLs → **32 total**, all load, all reachable from seeds |
+| Continuous orchestration | ✅ | `aidversary/orchestrator.py`, `tests/test_orchestrator.py` (5 tests); ran a 2-cycle simulated campaign (32 runs/cycle) |
+| Dashboard v1 | ✅ | `aidversary/dashboard.py`, `tests/test_dashboard.py` (3 tests); generated a 15 KB self-contained HTML (no network) |
+| Design graph | ✅ | `aidversary/graph.py`, `tests/test_graph.py` (5 tests); DOT + Mermaid, reachability/paths |
+| CLI wiring | ✅ | `graph export`, `coverage show`, `report html`, `campaign run` |
+
+Tests after phase 2: **70 passing** (was 52). Phase-1 gate untouched (new
+techniques are outside the phase-1 scope, so the 5-result run is unchanged).
+
+Note: `campaign run` picks `allowed_hosts[0]`; because the scope's canonical form
+sorts hosts, that is `evildc1` (pre-existing scope-dump behavior). Pass `--host`
+to override. Not a regression from this work.

@@ -1,0 +1,36 @@
+# T1005 - Recoleccion de datos del sistema local
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-collect-local
+version: 1.0.0
+technique_id: T1005
+tactics: [collection]
+name: 'Recoleccion de datos del sistema local'
+description: 'Recoleccion de datos del sistema local (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R2
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  powershell -Command "Write-Output aidversary-run:{marker}; Compress-Archive -Path $env:USERPROFILE\Documents -DestinationPath $env:TEMP\aidv_{marker}.zip -Force"
+cleanup: |
+  Write-Output "aidversary-run:{marker}"
+  powershell -Command "Remove-Item $env:TEMP\aidv_{marker}.zip -Force"
+cleanup_verify: 'powershell -Command "Test-Path $env:TEMP\aidv_{marker}.zip"'
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'coleccion(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: Compress-Archive'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'Compress-Archive']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" Compress-Archive'
+expected_detections:
+  - rule_name: 'AIDV Data From Local System'
+    technique_id: T1005
+    description: 'Deteccion de Recoleccion de datos del sistema local.'

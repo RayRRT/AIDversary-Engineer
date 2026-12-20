@@ -1,0 +1,32 @@
+# T1518.001 - Descubrimiento de software de seguridad
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-sec-sw-disc
+version: 1.0.0
+technique_id: T1518.001
+tactics: [discovery]
+name: 'Descubrimiento de software de seguridad'
+description: 'Descubrimiento de software de seguridad (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R1
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  powershell -Command Get-MpComputerStatus | Out-Null
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'descubrimiento_seguridad(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: Get-MpComputerStatus'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'Get-MpComputerStatus']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" Get-MpComputerStatus'
+expected_detections:
+  - rule_name: 'AIDV Security Software Discovery'
+    technique_id: T1518.001
+    description: 'Deteccion de Descubrimiento de software de seguridad.'

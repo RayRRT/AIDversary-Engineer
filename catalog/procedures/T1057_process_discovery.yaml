@@ -1,0 +1,32 @@
+# T1057 - Descubrimiento de procesos
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-process-disc
+version: 1.0.0
+technique_id: T1057
+tactics: [discovery]
+name: 'Descubrimiento de procesos'
+description: 'Descubrimiento de procesos (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R1
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c tasklist | Out-Null
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'descubrimiento_procesos(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: tasklist'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'tasklist']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" tasklist'
+expected_detections:
+  - rule_name: 'AIDV Process Discovery'
+    technique_id: T1057
+    description: 'Deteccion de Descubrimiento de procesos.'

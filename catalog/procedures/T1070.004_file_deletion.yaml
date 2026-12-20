@@ -1,0 +1,32 @@
+# T1070.004 - Borrado de fichero (indicador)
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-file-deletion
+version: 1.0.0
+technique_id: T1070.004
+tactics: [defense-evasion]
+name: 'Borrado de fichero (indicador)'
+description: 'Borrado de fichero (indicador) (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R1
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c echo aidversary-run:{marker} > %TEMP%\aidv_{marker}.txt & del %TEMP%\aidv_{marker}.txt
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'evasion(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: cmd.exe'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'cmd.exe']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" cmd.exe'
+expected_detections:
+  - rule_name: 'AIDV Indicator Removal File Deletion'
+    technique_id: T1070.004
+    description: 'Deteccion de Borrado de fichero (indicador).'

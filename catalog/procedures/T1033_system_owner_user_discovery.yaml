@@ -1,0 +1,32 @@
+# T1033 - Descubrimiento de usuario/propietario del sistema
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-whoami
+version: 1.0.0
+technique_id: T1033
+tactics: [discovery]
+name: 'Descubrimiento de usuario/propietario del sistema'
+description: 'Descubrimiento de usuario/propietario del sistema (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R1
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c whoami /all | Out-Null
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'descubrimiento_usuario(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: whoami'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'whoami']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" whoami'
+expected_detections:
+  - rule_name: 'AIDV System Owner User Discovery'
+    technique_id: T1033
+    description: 'Deteccion de Descubrimiento de usuario/propietario del sistema.'

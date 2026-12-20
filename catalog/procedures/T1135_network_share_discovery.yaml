@@ -1,0 +1,34 @@
+# T1135 - Descubrimiento de recursos compartidos de red
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-share-disc
+version: 1.0.0
+technique_id: T1135
+tactics: [discovery]
+name: 'Descubrimiento de recursos compartidos de red'
+description: 'Descubrimiento de recursos compartidos de red (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R1
+source: propio
+license: interno
+port: 445
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c net view | Out-Null
+requires:
+  - 'ejecucion(evildev, jdoe)'
+  - 'credencial(evilcorp, jdoe)'
+provides:
+  - 'descubrimiento_shares(evilcorp)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: net.exe'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'net.exe']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" net.exe'
+expected_detections:
+  - rule_name: 'AIDV Network Share Discovery'
+    technique_id: T1135
+    description: 'Deteccion de Descubrimiento de recursos compartidos de red.'

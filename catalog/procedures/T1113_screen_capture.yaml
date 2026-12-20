@@ -1,0 +1,36 @@
+# T1113 - Captura de pantalla
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-screen-capture
+version: 1.0.0
+technique_id: T1113
+tactics: [collection]
+name: 'Captura de pantalla'
+description: 'Captura de pantalla (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R2
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  powershell -Command "Write-Output aidversary-run:{marker}; Add-Type -AssemblyName System.Windows.Forms; $b=New-Object Drawing.Bitmap 100,100; $b.Save(\"$env:TEMP\aidv_{marker}.png\")"
+cleanup: |
+  Write-Output "aidversary-run:{marker}"
+  powershell -Command "Remove-Item $env:TEMP\aidv_{marker}.png -Force"
+cleanup_verify: 'powershell -Command "Test-Path $env:TEMP\aidv_{marker}.png"'
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'coleccion(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: CopyFromScreen'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'CopyFromScreen']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" CopyFromScreen'
+expected_detections:
+  - rule_name: 'AIDV Screen Capture'
+    technique_id: T1113
+    description: 'Deteccion de Captura de pantalla.'

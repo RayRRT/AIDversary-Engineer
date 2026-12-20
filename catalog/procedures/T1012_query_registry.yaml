@@ -1,0 +1,32 @@
+# T1012 - Consulta del registro (claves de arranque)
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-query-registry
+version: 1.0.0
+technique_id: T1012
+tactics: [discovery]
+name: 'Consulta del registro (claves de arranque)'
+description: 'Consulta del registro (claves de arranque) (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R1
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c reg query "HKLM\Software\Microsoft\Windows\CurrentVersion\Run" | Out-Null
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'descubrimiento_registro(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: reg.exe'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'reg.exe']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" reg.exe'
+expected_detections:
+  - rule_name: 'AIDV Query Registry Run Keys'
+    technique_id: T1012
+    description: 'Deteccion de Consulta del registro (claves de arranque).'

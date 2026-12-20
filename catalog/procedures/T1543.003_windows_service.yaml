@@ -1,0 +1,36 @@
+# T1543.003 - Creacion de servicio de Windows
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-win-service
+version: 1.0.0
+technique_id: T1543.003
+tactics: [persistence]
+name: 'Creacion de servicio de Windows'
+description: 'Creacion de servicio de Windows (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R2
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c sc create aidv_{marker} binPath= "cmd /c echo aidversary-run:{marker}" start= demand
+cleanup: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c sc delete aidv_{marker}
+cleanup_verify: 'cmd /c sc query aidv_{marker}'
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'persistencia(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: sc.exe'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'sc.exe']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" sc.exe'
+expected_detections:
+  - rule_name: 'AIDV Windows Service Creation'
+    technique_id: T1543.003
+    description: 'Deteccion de Creacion de servicio de Windows.'

@@ -1,0 +1,36 @@
+# T1112 - Modificacion del registro
+# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
+# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+id: proc-modify-registry
+version: 1.0.0
+technique_id: T1112
+tactics: [defense-evasion]
+name: 'Modificacion del registro'
+description: 'Modificacion del registro (emulacion benigna, marcador en la linea de comandos).'
+platform: windows
+executor: powershell
+risk: R2
+source: propio
+license: interno
+command: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c reg add "HKCU\Software\aidv_{marker}" /v marker /t REG_SZ /d "aidversary-run:{marker}" /f
+cleanup: |
+  Write-Output "aidversary-run:{marker}"
+  cmd /c reg delete "HKCU\Software\aidv_{marker}" /f
+cleanup_verify: 'cmd /c reg query "HKCU\Software\aidv_{marker}"'
+requires:
+  - 'ejecucion(evildev, jdoe)'
+provides:
+  - 'evasion(evildev)'
+telemetry:
+  - description: 'Creacion de proceso con el marcador: reg.exe'
+    logsource: sysmon
+    event_id: 1
+    indicators: ['{marker}', 'reg.exe']
+    native_query:
+      splunk: 'search index={index} {host} EventCode=1 "{marker}" reg.exe'
+expected_detections:
+  - rule_name: 'AIDV Modify Registry'
+    technique_id: T1112
+    description: 'Deteccion de Modificacion del registro.'

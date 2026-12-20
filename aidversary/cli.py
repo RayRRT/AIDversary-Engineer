@@ -21,6 +21,8 @@ from pathlib import Path
 from . import __version__
 from .catalog import CatalogError, load_catalog
 from .config import load_config
+from .coverage import DEFAULT_TTL_DAYS, build_report
+from .graph import DesignGraph
 from .killswitch import KillSwitch
 from .loop import EmulationLoop
 from .scope import Scope, ScopeError
@@ -114,6 +116,153 @@ def cmd_trace_verify(args) -> int:
     ok, detail = trace.verify_chain()
     print(("OK  " if ok else "ROTA ") + detail)
     return 0 if ok else 1
+
+
+# --------------------------------------------------------------------------
+# Fase 2: grafo de diseno, cobertura con caducidad, dashboard, campanas.
+# --------------------------------------------------------------------------
+
+def cmd_graph_export(args) -> int:
+    try:
+        catalog = load_catalog(args.catalog)
+    except CatalogError as exc:
+        print(f"ERROR de catalogo: {exc}", file=sys.stderr)
+        return 2
+    procs = [p for (p, _h) in catalog.values()]
+    graph = DesignGraph(tuple(procs))
+    seeded = None
+    if args.scope:
+        seeded = Scope.load_yaml(args.scope).seeded_facts
+    text = graph.to_mermaid(seeded) if args.format == "mermaid" else graph.to_dot(seeded)
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"Grafo ({args.format}) escrito en {args.output}")
+        if seeded is not None:
+            unreachable = graph.unreachable(seeded)
+            if unreachable:
+                print(f"  AVISO: {len(unreachable)} procedimientos inalcanzables: "
+                      + ", ".join(p.id for p in unreachable))
+            else:
+                print(f"  todos los procedimientos ({len(procs)}) son alcanzables "
+                      "desde los hechos sembrados")
+    else:
+        print(text)
+    return 0
+
+
+def _coverage_report(config, exercise: str, ttl_days: int):
+    store = Store(config.db_path)
+    rows = store.latest_results(exercise)
+    report = build_report(rows, exercise=exercise, ttl_days=ttl_days)
+    return store, report
+
+
+def cmd_coverage_show(args) -> int:
+    config = load_config(args.env)
+    exercise = args.exercise
+    if not exercise and args.scope:
+        exercise = Scope.load_yaml(args.scope).exercise
+    if not exercise:
+        print("ERROR: indica --exercise o --scope.", file=sys.stderr)
+        return 2
+    store, report = _coverage_report(config, exercise, args.ttl)
+    print(f"Cobertura de {exercise} (TTL {report.ttl_days} d):")
+    print(f"  cubiertas: {report.covered}/{report.total}   "
+          f"expiradas: {report.expired}   gaps: {report.gaps}   "
+          f"vigente: {report.coverage_ratio*100:.0f}%\n")
+    print(f"  {'Tecnica':<12} {'Host':<10} {'Estado':<12} {'Resultado':<13} Edad")
+    for c in report.cells:
+        age = f"{c.age_days:.1f}d" if c.age_days is not None else "-"
+        print(f"  {c.technique_id:<12} {c.host:<10} {c.status:<12} "
+              f"{c.result.value:<13} {age}")
+    stale = report.stale_cells()
+    if stale:
+        print(f"\nPendiente de re-probar ({len(stale)}):")
+        for c in stale:
+            print(f"  - {c.technique_id} en {c.host} ({c.status})")
+    store.close()
+    return 0
+
+
+def cmd_report_html(args) -> int:
+    from .dashboard import render_dashboard
+    config = load_config(args.env)
+    exercise = args.exercise
+    if not exercise and args.scope:
+        exercise = Scope.load_yaml(args.scope).exercise
+    if not exercise:
+        print("ERROR: indica --exercise o --scope.", file=sys.stderr)
+        return 2
+    store, report = _coverage_report(config, exercise, args.ttl)
+    runs = [
+        {"technique_id": r["technique_id"], "host": r["host"],
+         "result": r["result"], "ttd": r.get("time_to_detection_seconds"),
+         "last_tested": r.get("last_tested")}
+        for r in store.latest_results(exercise)
+    ]
+    trace = AuditTrace(config.trace_path)
+    trace_ok, trace_detail = trace.verify_chain()
+    html = render_dashboard(report=report, runs=runs,
+                            trace_ok=trace_ok, trace_detail=trace_detail)
+    Path(args.output).write_text(html, encoding="utf-8")
+    print(f"Dashboard escrito en {args.output} ({len(html)} bytes)")
+    store.close()
+    return 0
+
+
+def cmd_campaign_run(args) -> int:
+    from .orchestrator import CampaignStore, ContinuousScheduler
+    config = load_config(args.env)
+    try:
+        scope = Scope.load_yaml(args.scope)
+        scope.require_valid(config.scope_signing_key)
+    except (ScopeError, FileNotFoundError) as exc:
+        print(f"ERROR de alcance: {exc}", file=sys.stderr)
+        return 2
+    try:
+        catalog = load_catalog(args.catalog)
+    except CatalogError as exc:
+        print(f"ERROR de catalogo: {exc}", file=sys.stderr)
+        return 2
+
+    real = args.real
+    if real and not config.splunk.configured:
+        print("ERROR: --real requiere Splunk configurado en .env.", file=sys.stderr)
+        return 2
+    host = args.host or (scope.allowed_hosts[0] if scope.allowed_hosts else "evildev")
+    user = args.user or config.winrm.user or "jdoe"
+    kill = KillSwitch()
+
+    def loop_factory():
+        siem = _build_siem(real, config)
+        executor = _build_executor(real, config, siem)
+        return EmulationLoop(
+            scope=scope, signing_key=config.scope_signing_key, catalog=catalog,
+            executor=executor, siem=siem, store=Store(config.db_path),
+            trace=AuditTrace(config.trace_path), kill_switch=kill,
+            default_host=host, default_user=user,
+            wait_min_seconds=(0.0 if not real else 5.0),
+            campaign=args.campaign_id,
+        )
+
+    cstore = CampaignStore(config.db_path)
+    sched = ContinuousScheduler(
+        store=cstore, loop_factory=loop_factory, kill_switch=kill,
+        on_cycle=lambda c: print(f"  ciclo {c.cycle}: {c.runs} runs"
+                                 f"{' [KILL]' if c.stopped_by_kill_switch else ''}"),
+    )
+    sched.create_campaign(
+        campaign_id=args.campaign_id, exercise=scope.exercise,
+        scope_hash=scope.hash, interval_seconds=args.interval,
+        max_cycles=args.cycles,
+    )
+    mode = "REAL" if real else "SIMULADO"
+    print(f"Campana {args.campaign_id} [{mode}]: {args.cycles} ciclos, "
+          f"intervalo {args.interval}s")
+    st = sched.run_campaign(args.campaign_id)
+    print(f"\nCampana {st.status}: {st.cycles_done} ciclos ejecutados.")
+    cstore.close()
+    return 0
 
 
 def cmd_run(args) -> int:
@@ -258,6 +407,47 @@ def build_parser() -> argparse.ArgumentParser:
     rn.add_argument("--kill-after", type=int, default=None,
                     help="demo: activar el kill switch tras N ejecuciones")
     rn.set_defaults(func=cmd_run)
+
+    # -- fase 2 ------------------------------------------------------------
+    gr = sub.add_parser("graph", help="grafo de diseno del catalogo")
+    grsub = gr.add_subparsers(dest="graph_command", required=True)
+    g_exp = grsub.add_parser("export", help="exportar el grafo (DOT o Mermaid)")
+    g_exp.add_argument("--catalog", default=_DEFAULT_CATALOG)
+    g_exp.add_argument("--format", choices=["dot", "mermaid"], default="dot")
+    g_exp.add_argument("--scope", help="colorea lo alcanzable desde sus hechos sembrados")
+    g_exp.add_argument("-o", "--output", help="fichero de salida (por defecto, stdout)")
+    g_exp.set_defaults(func=cmd_graph_export)
+
+    cv = sub.add_parser("coverage", help="cobertura con caducidad")
+    cvsub = cv.add_subparsers(dest="coverage_command", required=True)
+    c_show = cvsub.add_parser("show", help="mostrar cobertura de un ejercicio")
+    c_show.add_argument("--exercise", help="nombre del ejercicio")
+    c_show.add_argument("--scope", help="alternativa: tomar el ejercicio de un alcance")
+    c_show.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS,
+                        help=f"dias de validez de una medicion (por defecto {DEFAULT_TTL_DAYS})")
+    c_show.set_defaults(func=cmd_coverage_show)
+
+    rp = sub.add_parser("report", help="informes")
+    rpsub = rp.add_subparsers(dest="report_command", required=True)
+    r_html = rpsub.add_parser("html", help="dashboard HTML estatico (dashboard v1)")
+    r_html.add_argument("--exercise")
+    r_html.add_argument("--scope")
+    r_html.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS)
+    r_html.add_argument("-o", "--output", default="dashboard.html")
+    r_html.set_defaults(func=cmd_report_html)
+
+    cp = sub.add_parser("campaign", help="orquestacion continua")
+    cpsub = cp.add_subparsers(dest="campaign_command", required=True)
+    cp_run = cpsub.add_parser("run", help="ejecutar una campana (N ciclos)")
+    cp_run.add_argument("--scope", required=True)
+    cp_run.add_argument("--catalog", default=_DEFAULT_CATALOG)
+    cp_run.add_argument("--campaign-id", required=True)
+    cp_run.add_argument("--cycles", type=int, default=1, help="numero de ciclos (None=infinito no soportado en consola)")
+    cp_run.add_argument("--interval", type=float, default=0.0, help="segundos entre ciclos")
+    cp_run.add_argument("--real", action="store_true")
+    cp_run.add_argument("--host")
+    cp_run.add_argument("--user")
+    cp_run.set_defaults(func=cmd_campaign_run)
     return p
 
 

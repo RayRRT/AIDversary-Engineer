@@ -177,3 +177,32 @@ class Store:
                 "last_tested": row["ended_at"],
             }
         return list(latest.values())
+
+    def latest_results(self, exercise: str) -> list[dict]:
+        """Como ``coverage`` pero con el tiempo hasta deteccion por celda.
+
+        Es la entrada del informe de cobertura con caducidad (``coverage.py``):
+        ultimo resultado por tecnica x host x SIEM, con ``last_tested`` y TTD.
+        """
+        rows = self._conn.execute(
+            "SELECT r.technique_id, r.host, s.siem, s.result, r.ended_at, "
+            "s.time_to_detection_seconds AS ttd "
+            "FROM scores s JOIN runs r ON r.run_id = s.run_id "
+            "WHERE r.exercise=? ORDER BY r.ended_at", (exercise,))
+        latest: dict[tuple, dict] = {}
+        for row in rows:
+            key = (row["technique_id"], row["host"], row["siem"])
+            latest[key] = {
+                "technique_id": row["technique_id"],
+                "host": row["host"],
+                "siem": row["siem"],
+                "result": row["result"],
+                "last_tested": row["ended_at"],
+                "time_to_detection_seconds": row["ttd"],
+            }
+        return list(latest.values())
+
+    def exercises(self) -> list[str]:
+        """Ejercicios con al menos un run (para informes y dashboards)."""
+        return [r["exercise"] for r in self._conn.execute(
+            "SELECT DISTINCT exercise FROM runs ORDER BY exercise")]
