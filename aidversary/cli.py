@@ -284,11 +284,17 @@ def cmd_agent_detect(args) -> int:
     if report is None:
         return 2
     procs = [p for (p, _h) in load_catalog(args.catalog).values()]
-    proposals = DeterministicDetectionAgent().propose(report, procs)
+    library = None
+    if args.detections:
+        from .detections import DetectionLibrary
+        from .detections.fieldmap import get_profile
+        library = DetectionLibrary.from_dir(args.detections, get_profile(args.profile))
+    proposals = DeterministicDetectionAgent().propose(report, procs, library=library)
     if not proposals:
         print("Sin gaps que cubrir: no hay reglas que proponer.")
     for pr in proposals:
-        print(f"\n### {pr.title}  [{pr.technique_id}]  (requiere aprobacion)")
+        origen = "regla publica importada" if pr.kind == "imported_rule" else "derivada de telemetria"
+        print(f"\n### {pr.title}  [{pr.technique_id}]  ({origen}; requiere aprobacion)")
         print(f"porque: {pr.rationale}")
         print(f"SPL propuesto:\n  {pr.body}")
     store.close()
@@ -617,6 +623,10 @@ def build_parser() -> argparse.ArgumentParser:
     a_det.add_argument("--scope")
     a_det.add_argument("--catalog", default=_DEFAULT_CATALOG)
     a_det.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS)
+    a_det.add_argument("--detections", default=None,
+                       help="directorio de reglas publicas (Sigma) a preferir para los gaps")
+    a_det.add_argument("--profile", default="rawtext",
+                       help="perfil de campos para convertir las reglas publicas")
     a_det.set_defaults(func=cmd_agent_detect)
     a_nar = agsub.add_parser("narrative", help="informe de cobertura (analista)")
     a_nar.add_argument("--exercise")
