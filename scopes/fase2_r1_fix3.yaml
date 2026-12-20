@@ -1,0 +1,19 @@
+client: evilcorp
+exercise: lab-fase2-r1-fix3
+allowed_cidrs: [192.168.1.0/24]
+allowed_hosts: [evildev]
+excluded_hosts: []
+allowed_ports: [445, 5985, 5986, 8089]
+window_start: "2026-01-01T00:00:00+00:00"
+window_end: "2027-12-31T23:59:59+00:00"
+allowed_techniques: [T1070.004, T1555, T1552.001]
+max_risk: R1
+siem_sources: [splunk]
+kill_switch_authority: [ray]
+seeded_facts:
+  - acceso_inicial(evildev)
+  - ejecucion(evildev, jdoe)
+  - credencial(evilcorp, jdoe)
+approved_by: ray
+approved_at: "2026-12-20T00:00:00+00:00"
+signature: ""

@@ -1,0 +1,38 @@
+# Smoke test de FASE 2: una sola tecnica R1 (descubrimiento de procesos) para
+# validar la tuberia en vivo (marcador -> WinRM -> Splunk -> scoring) con un
+# procedimiento NUEVO del catalogo. Autorizado por Ray en su laboratorio.
+client: evilcorp
+exercise: lab-fase2-smoke-t1057
+
+allowed_cidrs:
+  - 192.168.1.0/24
+allowed_hosts:
+  - evildev
+excluded_hosts: []
+
+allowed_ports: [5985, 5986, 8089]
+
+window_start: "2026-01-01T00:00:00+00:00"
+window_end: "2027-12-31T23:59:59+00:00"
+
+# Solo descubrimiento de procesos.
+allowed_techniques:
+  - T1057
+
+max_risk: R1
+
+siem_sources:
+  - splunk
+
+kill_switch_authority:
+  - ray
+
+# Sembramos ejecucion directamente para no necesitar el proc de PowerShell.
+seeded_facts:
+  - acceso_inicial(evildev)
+  - ejecucion(evildev, jdoe)
+  - credencial(evilcorp, jdoe)
+
+approved_by: ray
+approved_at: "2026-12-20T00:00:00+00:00"
+signature: ""

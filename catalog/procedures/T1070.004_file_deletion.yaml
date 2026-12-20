@@ -14,7 +14,9 @@ source: propio
 license: interno
 command: |
   Write-Output "aidversary-run:{marker}"
-  cmd /c echo aidversary-run:{marker} > %TEMP%\aidv_{marker}.txt & del %TEMP%\aidv_{marker}.txt
+  $f = Join-Path $env:TEMP "aidv_{marker}.txt"
+  Set-Content -LiteralPath $f -Value "aidversary-run:{marker}"
+  Remove-Item -LiteralPath $f -Force
 requires:
   - 'ejecucion(evildev, jdoe)'
 provides:
