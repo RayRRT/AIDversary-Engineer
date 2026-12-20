@@ -168,7 +168,7 @@ def build_telemetry_spl(native: str | None, index: str, host: str, marker: str,
 class SplunkConnector(SiemConnector):
     name = "splunk"
     capabilities = SiemCapabilities(
-        supports_alerts=True, supports_rule_test=True, supports_deploy=False
+        supports_alerts=True, supports_rule_test=True, supports_deploy=True
     )
 
     def __init__(self, config: SplunkConfig, timeout: float = 30.0) -> None:
@@ -186,6 +186,29 @@ class SplunkConnector(SiemConnector):
         s = requests.Session()
         s.headers.update({"Authorization": f"Bearer {self.config.token}"})
         s.verify = self.config.verify
+        return s
+
+    def _admin_session(self):
+        """Sesion con credenciales de ADMIN, solo para desplegar reglas.
+
+        El token normal es de solo lectura a proposito. Desplegar exige escritura,
+        asi que se usa ``admin_token`` (Bearer) o ``admin_user``/``admin_password``
+        (basic), que el operador provee por entorno. Si no hay ninguno, falla claro.
+        """
+        import requests  # import perezoso
+
+        if not self.config.can_deploy:
+            raise RuntimeError(
+                "Splunk sin credenciales de admin: define "
+                "AIDVERSARY_SPLUNK_ADMIN_TOKEN o _ADMIN_USER + _ADMIN_PASSWORD. "
+                "El token normal es de solo lectura y no puede desplegar reglas."
+            )
+        s = requests.Session()
+        s.verify = self.config.verify
+        if self.config.admin_token:
+            s.headers.update({"Authorization": f"Bearer {self.config.admin_token}"})
+        else:
+            s.auth = (self.config.admin_user, self.config.admin_password)
         return s
 
     @staticmethod
@@ -368,6 +391,33 @@ class SplunkConnector(SiemConnector):
 
     def test_rule(self, query: str, window: TimeWindow) -> int:
         return len(self._export_search(query, window))
+
+    def deploy_rule(self, rule: DetectionRule) -> str:
+        """Despliega (o actualiza) una regla como saved search programada.
+
+        Requiere credenciales de admin. ``rule.query`` es la SPL de coincidencia;
+        se envuelve con el pipeline estandar (marcador + summary_index) para que
+        escriba en ``aidversary_alerts``. Idempotente: si ya existe, la actualiza.
+        Solo con aprobacion humana (lo invoca el operador, nunca un agente).
+        """
+        from ..detections.deploy import build_saved_search
+        from urllib.parse import quote
+
+        technique = rule.techniques[0] if rule.techniques else ""
+        params = build_saved_search(
+            match_spl=rule.query, rule_name=rule.name, technique=technique,
+        )
+        s = self._admin_session()
+        # Crear; si ya existe (409), actualizar la entidad (sin reenviar 'name').
+        resp = s.post(f"{self._base}/services/saved/searches",
+                      data={**params, "output_mode": "json"}, timeout=self.timeout)
+        if resp.status_code == 409:
+            update = {k: v for k, v in params.items() if k != "name"}
+            resp = s.post(
+                f"{self._base}/services/saved/searches/{quote(rule.name, safe='')}",
+                data={**update, "output_mode": "json"}, timeout=self.timeout)
+        resp.raise_for_status()
+        return rule.name
 
 
 def _parse_time(value: Any) -> datetime | None:

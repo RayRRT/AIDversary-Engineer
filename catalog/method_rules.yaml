@@ -1,0 +1,11 @@
+# Reglas "de metodo": detectan el MECANISMO de entrega, no la tecnica.
+#
+# Si en un run solo salta una de estas, el scorer NO lo cuenta como cobertura de
+# la tecnica (resultado 'registrado', no 'alertado'): cualquier tecnica entregada
+# por ese mecanismo saltaria igual, asi que no dice nada sobre la deteccion de la
+# tecnica concreta. Mantener esta lista honesta es clave para que la cobertura no
+# mienta (ver docs/scoring-honesto.md).
+method_rules:
+  # El ejecutor entrega cada tecnica como un scriptblock de PowerShell codificado;
+  # esta regla caza ese mecanismo, no la tecnica emulada.
+  - "AIDV PowerShell Encoded Scriptblock Execution"

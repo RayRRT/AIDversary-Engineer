@@ -68,7 +68,11 @@ class EmulationLoop:
         wait_min_seconds: float = 0.0,
         wait_max_seconds: float = 900.0,
         campaign: str = "validacion-fase1",
+        method_rule_names: frozenset[str] = frozenset(),
     ) -> None:
+        # Reglas de metodo (mecanismo de entrega): el scorer no las cuenta como
+        # cobertura de tecnica. Vacio => comportamiento previo.
+        self.method_rule_names = frozenset(method_rule_names)
         self.scope = scope
         self.signing_key = signing_key
         self.catalog = catalog
@@ -244,6 +248,7 @@ class EmulationLoop:
             execution_error=exec_result.failed,
             siem_error=siem_error,
             run_start=exec_result.started_at,
+            method_rule_names=self.method_rule_names,
         ))
         score_obj = Score(
             run_id=marker, siem=self.siem.name, result=scoring.result,

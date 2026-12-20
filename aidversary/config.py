@@ -49,6 +49,16 @@ class SplunkConfig:
     # Indice resumen donde las reglas programadas escriben sus aciertos (alertas
     # en vivo que el conector lee en fetch_alerts).
     index_alerts: str = "aidversary_alerts"
+    # Credenciales de ADMIN (opcionales), solo para desplegar reglas. El token
+    # normal es de solo lectura a proposito; desplegar exige escritura, asi que
+    # va por una credencial aparte que el operador provee cuando toca.
+    admin_token: str = ""
+    admin_user: str = ""
+    admin_password: str = ""
+
+    @property
+    def can_deploy(self) -> bool:
+        return bool(self.admin_token or (self.admin_user and self.admin_password))
 
     @property
     def configured(self) -> bool:
@@ -114,6 +124,9 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
             index_sysmon=env("AIDVERSARY_SPLUNK_INDEX_SYSMON", "wineventlog"),
             index_security=env("AIDVERSARY_SPLUNK_INDEX_SECURITY", "wineventlog"),
             index_alerts=env("AIDVERSARY_SPLUNK_INDEX_ALERTS", "aidversary_alerts"),
+            admin_token=env("AIDVERSARY_SPLUNK_ADMIN_TOKEN", ""),
+            admin_user=env("AIDVERSARY_SPLUNK_ADMIN_USER", ""),
+            admin_password=env("AIDVERSARY_SPLUNK_ADMIN_PASSWORD", ""),
         ),
         winrm=WinRMConfig(
             user=env("AIDVERSARY_WINRM_USER", ""),

@@ -39,6 +39,10 @@ class ScoringInput:
     execution_error: bool = False
     siem_error: bool = False
     run_start: datetime | None = None   # reloj del host, para tiempo hasta deteccion
+    # Reglas "de metodo": detectan el MECANISMO de entrega (p. ej. PowerShell
+    # codificado), no la tecnica. Si solo salta una de estas, la tecnica NO esta
+    # cubierta y no debe puntuar como 'alertado'. Vacio => comportamiento previo.
+    method_rule_names: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -66,12 +70,18 @@ def score(inp: ScoringInput) -> ScoringOutput:
         return ScoringOutput(Result.BLOCKED, None, RUBRIC_VERSION,
                              "un control (EDR/AppLocker) impidio la ejecucion")
 
-    # Alertado: hay alerta o notable en la ventana del run.
-    if inp.alerts:
-        ttd = _time_to_detection(inp)
-        rules = ", ".join(sorted({a.rule for a in inp.alerts if a.rule}))
+    # Separar alertas de COMPORTAMIENTO (especificas de la tecnica) de las de
+    # METODO (mecanismo de entrega). Solo las de comportamiento cubren la tecnica.
+    behavior_alerts = [a for a in inp.alerts
+                       if a.rule not in inp.method_rule_names]
+    method_only = bool(inp.alerts) and not behavior_alerts
+
+    # Alertado: hay una alerta de COMPORTAMIENTO en la ventana del run.
+    if behavior_alerts:
+        ttd = _time_to_detection(inp, behavior_alerts)
+        rules = ", ".join(sorted({a.rule for a in behavior_alerts if a.rule}))
         return ScoringOutput(Result.ALERTED, ttd, RUBRIC_VERSION,
-                             f"alerta(s) en la ventana del run: {rules or 'sin nombre'}")
+                             f"alerta(s) de comportamiento en la ventana: {rules or 'sin nombre'}")
 
     # Detectado: una regla conocida coincide al probarla, pero no genero alerta.
     if inp.rule_matches_on_test > 0:
@@ -79,8 +89,15 @@ def score(inp: ScoringInput) -> ScoringOutput:
                              "una regla coincide al probarla pero no alerto "
                              "(desactivada, programacion o umbral)")
 
-    # Registrado: llego la telemetria esperada pero ninguna regla la cubre.
-    if inp.telemetry_event_count > 0:
+    # Registrado: llego la telemetria esperada pero ninguna regla de comportamiento
+    # la cubre. Si salto SOLO una regla de metodo, se dice explicitamente: la
+    # tecnica sigue sin cubrir aunque el SIEM haya 'ruido' por el mecanismo.
+    if inp.telemetry_event_count > 0 or method_only:
+        if method_only:
+            rules = ", ".join(sorted({a.rule for a in inp.alerts if a.rule}))
+            return ScoringOutput(Result.LOGGED, None, RUBRIC_VERSION,
+                                 f"solo alerto una regla de metodo ({rules}); la "
+                                 f"tecnica en si no esta cubierta")
         return ScoringOutput(Result.LOGGED, None, RUBRIC_VERSION,
                              "llego la telemetria esperada; ninguna regla la cubre")
 
@@ -89,10 +106,11 @@ def score(inp: ScoringInput) -> ScoringOutput:
                          "no llego la telemetria esperada")
 
 
-def _time_to_detection(inp: ScoringInput) -> float | None:
+def _time_to_detection(inp: ScoringInput, alerts: list[DetectionHit] | None = None) -> float | None:
     if inp.run_start is None:
         return None
-    times = [a.alert_time for a in inp.alerts if a.alert_time is not None]
+    src = inp.alerts if alerts is None else alerts
+    times = [a.alert_time for a in src if a.alert_time is not None]
     if not times:
         return None
     first = min(times)

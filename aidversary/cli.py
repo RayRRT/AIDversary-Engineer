@@ -431,6 +431,53 @@ def cmd_detections_coverage(args) -> int:
     return 0
 
 
+def cmd_detections_deploy(args) -> int:
+    """Despliega la regla publica de una tecnica como saved search de Splunk."""
+    from .detections import DetectionLibrary
+    from .detections.fieldmap import get_profile
+    from .detections.deploy import saved_search_from_rule
+    from .siem.base import DetectionRule
+    config = load_config(args.env)
+    try:
+        profile = get_profile(args.profile)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    lib = DetectionLibrary.from_dir(args.dir, profile)
+    rules = lib.for_technique(args.technique)
+    if not rules:
+        print(f"Sin regla publica para {args.technique} en {args.dir}.", file=sys.stderr)
+        return 2
+    imported = rules[0]
+    params = saved_search_from_rule(imported, technique=args.technique,
+                                    severity=args.severity)
+    print(f"Regla para {args.technique}: {params['name']}")
+    print(f"SPL ({profile.name}):\n  {params['search']}\n")
+    if args.dry_run:
+        print("[dry-run] saved search que se desplegaria:")
+        for k in ("cron_schedule", "dispatch.earliest_time", "dispatch.latest_time",
+                  "action.summary_index._name"):
+            print(f"  {k} = {params[k]}")
+        print("\nPara desplegar de verdad: quita --dry-run (requiere admin de Splunk).")
+        return 0
+    from .siem.splunk import SplunkConnector
+    if not config.splunk.can_deploy:
+        print("ERROR: faltan credenciales de admin de Splunk "
+              "(AIDVERSARY_SPLUNK_ADMIN_TOKEN o _ADMIN_USER/_ADMIN_PASSWORD).",
+              file=sys.stderr)
+        return 2
+    conn = SplunkConnector(config.splunk)
+    rule = DetectionRule(name=params["name"], techniques=(args.technique,),
+                         query=imported.spl)
+    try:
+        name = conn.deploy_rule(rule)
+    except Exception as exc:
+        print(f"ERROR al desplegar: {exc}", file=sys.stderr)
+        return 2
+    print(f"Desplegada y programada: {name!r} -> indice aidversary_alerts.")
+    return 0
+
+
 def cmd_run(args) -> int:
     config = load_config(args.env)
     real = args.real
@@ -469,11 +516,13 @@ def cmd_run(args) -> int:
 
     default_wait = 0.0 if not real else 5.0
     wait_min = args.wait_min if args.wait_min is not None else default_wait
+    from .method_rules import load_method_rules
     loop = EmulationLoop(
         scope=scope, signing_key=config.scope_signing_key, catalog=catalog,
         executor=executor, siem=siem, store=store, trace=trace, kill_switch=kill,
         default_host=host, default_user=user,
         wait_min_seconds=wait_min,
+        method_rule_names=load_method_rules(args.method_rules),
     )
 
     mode = "REAL (WinRM + Splunk)" if real else "SIMULADO (sin laboratorio)"
@@ -572,6 +621,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "tiempo a que disparen alertas programadas)")
     rn.add_argument("--kill-after", type=int, default=None,
                     help="demo: activar el kill switch tras N ejecuciones")
+    rn.add_argument("--method-rules", default="catalog/method_rules.yaml",
+                    help="YAML con reglas 'de metodo' que no cuentan como cobertura")
     rn.set_defaults(func=cmd_run)
 
     # -- fase 2 ------------------------------------------------------------
@@ -672,6 +723,15 @@ def build_parser() -> argparse.ArgumentParser:
     d_cov.add_argument("--catalog", default=_DEFAULT_CATALOG)
     d_cov.add_argument("--profile", default="rawtext")
     d_cov.set_defaults(func=cmd_detections_coverage)
+    d_dep = dtsub.add_parser("deploy",
+                            help="desplegar la regla publica de una tecnica (requiere admin)")
+    d_dep.add_argument("--technique", required=True, help="id ATT&CK, p. ej. T1016")
+    d_dep.add_argument("--dir", default=_DEFAULT_DETECTIONS)
+    d_dep.add_argument("--profile", default="rawtext")
+    d_dep.add_argument("--severity", default="low")
+    d_dep.add_argument("--dry-run", action="store_true",
+                       help="mostrar la saved search sin desplegarla")
+    d_dep.set_defaults(func=cmd_detections_deploy)
     pf_list.set_defaults(func=cmd_profile_list)
     return p
 

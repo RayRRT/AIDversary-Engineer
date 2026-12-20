@@ -276,7 +276,16 @@ python -m aidversary.cli profile list
 # Reuse public detection content (Sigma/ESCU) deterministically, no LLM:
 python -m aidversary.cli detections import   --dir catalog/detections --profile rawtext
 python -m aidversary.cli detections coverage --dir catalog/detections
+python -m aidversary.cli detections deploy   --technique T1016 --dry-run   # closed loop
 ```
+
+**Closed detection loop** (emulate → measure → propose → deploy → re-measure):
+`detections deploy` turns a public rule into a scheduled Splunk saved search that
+writes to `aidversary_alerts`; re-emulate and the deterministic scorer proves the
+coverage delta. See [`docs/closed-loop.md`](docs/closed-loop.md). Scoring is
+honest about method-vs-behavior detections (a rule that catches the *delivery*
+mechanism does not count as covering the *technique*) — see
+[`docs/scoring-honesto.md`](docs/scoring-honesto.md).
 
 `detections` converts public Sigma rules into SPL for *this* lab. The `rawtext`
 profile degrades field selectors to full-text terms over `wineventlog` (Sysmon

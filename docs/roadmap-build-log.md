@@ -114,6 +114,30 @@ reglas publicas reales (Sigma/ESCU, bajo sus licencias) las dejas tu en
 
 ---
 
+## Live Phase-2 validation + closed loop (2026-12-20, con Ray despierto)
+
+Primera validación REAL contra el lab (no simulada). Arreglado el acceso
+(`t_emul` reseteado por el DA, grupos en evildev, `requests-credssp`) — ver
+memoria `lab-access-winrm`.
+
+| Pieza | Estado | Evidencia |
+|---|---|---|
+| Fase 2 R1 en vivo (17 técnicas) | ✅ | marcador→Splunk→scoring 100%; `reports/fase2_r1_cobertura.html` |
+| Fix catálogo (3 procs `&` cmd en powershell) | ✅ | T1070.004/T1555/T1552.001; commit 10795d6 |
+| Scoring honesto método vs comportamiento | ✅ | `scoring.py` + `catalog/method_rules.yaml` + `method_rules.py`; `tests/test_scoring_honesto.py` |
+| Despliegue de reglas a Splunk | ✅ (código) | `detections/deploy.py` + `SplunkConnector.deploy_rule` + `detections deploy [--dry-run]`; `docs/closed-loop.md` |
+| Bucle cerrado sobre T1016 | ⏳ | código listo; el despliegue en vivo espera credenciales de admin de Splunk (token `svc_aidversary` es ro) |
+
+Hallazgo honesto: "11/17 alertadas" era engañoso — 9 alertaban solo por la regla
+de método *AIDV PowerShell Encoded Scriptblock Execution*. Detección real por
+comportamiento: **2/17**. Ver `docs/scoring-honesto.md`. Otro hallazgo: existe una
+regla *AIDV Remote System Discovery nltest* (T1018) que no cazó su run — revisar.
+
+Tests: **118 → 124**. Nada destructivo; R2/R3 (persistencia, credenciales, LSASS,
+Kerberoasting, lateral) NO ejecutado — a la espera de decisión de Ray.
+
+---
+
 ## Summary
 
 Phases 2, 3, 4 and 5 built overnight, each committed separately. Test suite grew

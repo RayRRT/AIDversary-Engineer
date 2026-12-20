@@ -246,3 +246,30 @@ def test_library_records_conversion_errors_not_silent(tmp_path):
     assert lib.rules == []
     assert len(lib.errors) == 1
     assert "bad.yml" in lib.errors[0][0]
+
+
+def test_build_saved_search_wraps_match_spl(tmp_path):
+    from aidversary.detections.deploy import build_saved_search
+    params = build_saved_search(
+        match_spl='search index=wineventlog EventCode=1 ("ipconfig /all")',
+        rule_name='AIDV Network Configuration Discovery', technique='T1016')
+    s = params['search']
+    # No conserva el prefijo 'search'; anade extraccion de marcador y columnas.
+    assert not s.startswith('search ')
+    assert 'index=wineventlog EventCode=1 ("ipconfig /all")' in s
+    assert 'aidv_marker' in s and 'src_ip' in s
+    assert 'rule_name="AIDV Network Configuration Discovery"' in s
+    assert 'technique="T1016"' in s
+    assert params['action.summary_index._name'] == 'aidversary_alerts'
+    assert params['is_scheduled'] == '1'
+
+
+def test_saved_search_from_imported_rule(tmp_path):
+    from aidversary.detections.deploy import saved_search_from_rule
+    _write(tmp_path, 'proc_disc.yml', PROC_DISC)
+    lib = DetectionLibrary.from_dir(tmp_path, RAWTEXT_WINEVENTLOG)
+    imp = lib.for_technique('T1057')[0]
+    params = saved_search_from_rule(imp, technique='T1057')
+    assert params['name']  # nombre de la regla
+    assert 'technique="T1057"' in params['search']
+    assert params['severity'] if 'severity' in params else True
