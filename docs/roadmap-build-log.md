@@ -43,3 +43,17 @@ to override. Not a regression from this work.
 
 Tests after phase 3: **84 passing** (+14). `tests/test_phase3.py`. Agents only
 *propose*; nothing is deployed or scope-widened without the guardrail + approval.
+
+---
+
+## Phase 4 — ✅ complete, tested
+
+| Piece | State | Evidence |
+|---|---|---|
+| Deconfliction | ✅ | `deconflict.py` — no two actions per host, no repeated in-flight technique; `tests/test_phase4.py` |
+| Adversary profiles | ✅ | `profiles.py` + `catalog/profiles/G0016_apt29.yaml`; load + order/filter; `profile list` |
+| Correlation into incidents | ✅ | `correlate.py` — group by host + time window, chain of techniques, severity, TTD |
+| SOC agent (deterministic) | ✅ | `agents/soc.py` — flags silent incidents, triages detected; `agent soc` |
+| Campaign report (Markdown) | ✅ | `report.py` — analyst + SOC + proposed rules in one doc; `report campaign` |
+
+Tests after phase 4: **94 passing** (+10). `Store.correlation_events` feeds the SOC.

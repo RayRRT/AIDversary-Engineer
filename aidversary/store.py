@@ -206,3 +206,26 @@ class Store:
         """Ejercicios con al menos un run (para informes y dashboards)."""
         return [r["exercise"] for r in self._conn.execute(
             "SELECT DISTINCT exercise FROM runs ORDER BY exercise")]
+
+    def correlation_events(self, exercise: str) -> list[dict]:
+        """Eventos para correlacionar: un dict por run puntuado, con su alerta
+        (si la hubo). Determinista, ordenado por tiempo."""
+        rows = self._conn.execute(
+            "SELECT r.run_id, r.host, r.technique_id, r.started_at, "
+            "s.result, s.time_to_detection_seconds AS ttd "
+            "FROM runs r JOIN scores s ON s.run_id = r.run_id "
+            "WHERE r.exercise=? ORDER BY r.started_at", (exercise,))
+        out: list[dict] = []
+        for row in rows:
+            hit = self._conn.execute(
+                "SELECT rule, severity, alert_time FROM detection_hits "
+                "WHERE run_id=? ORDER BY alert_time LIMIT 1", (row["run_id"],)).fetchone()
+            out.append({
+                "host": row["host"], "technique_id": row["technique_id"],
+                "started_at": row["started_at"], "result": row["result"],
+                "alerted": row["result"] in ("alertado", "bloqueado"),
+                "rule": hit["rule"] if hit else "",
+                "severity": hit["severity"] if hit else "",
+                "ttd": row["ttd"],
+            })
+        return out

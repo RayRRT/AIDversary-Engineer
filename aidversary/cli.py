@@ -309,6 +309,61 @@ def cmd_agent_narrative(args) -> int:
     return 0
 
 
+def cmd_agent_soc(args) -> int:
+    from .agents import DeterministicSOCAgent
+    from .correlate import CorrelationEvent, correlate
+    from datetime import datetime
+    config, store, report = _exercise_report(args)
+    if report is None:
+        return 2
+    rows = store.correlation_events(report.exercise)
+    events = []
+    for r in rows:
+        t = r.get("started_at")
+        if isinstance(t, str) and t:
+            events.append(CorrelationEvent(
+                host=r["host"], technique_id=r["technique_id"],
+                time=datetime.fromisoformat(t), result=r["result"],
+                alerted=bool(r["alerted"]), rule=r["rule"], severity=r["severity"],
+                time_to_detection_seconds=r["ttd"]))
+    incidents = correlate(events, gap_seconds=args.gap)
+    print(DeterministicSOCAgent().triage(incidents))
+    store.close()
+    return 0
+
+
+def cmd_report_campaign(args) -> int:
+    from .report import build_campaign_report
+    config, store, report = _exercise_report(args)
+    if report is None:
+        return 2
+    procs = [p for (p, _h) in load_catalog(args.catalog).values()]
+    rows = store.correlation_events(report.exercise)
+    md = build_campaign_report(report=report, correlation_rows=rows,
+                               procedures=procs, gap_seconds=args.gap)
+    if args.output:
+        Path(args.output).write_text(md, encoding="utf-8")
+        print(f"Informe de campana escrito en {args.output} ({len(md)} bytes)")
+    else:
+        print(md)
+    store.close()
+    return 0
+
+
+def cmd_profile_list(args) -> int:
+    from .profiles import load_profiles
+    profiles = load_profiles(args.dir)
+    if not profiles:
+        print(f"Sin perfiles en {args.dir}.")
+        return 0
+    print(f"{len(profiles)} perfiles de adversario en {args.dir}:\n")
+    for prof in profiles.values():
+        print(f"  {prof.group_id:<8} {prof.name}")
+        print(f"      tacticas: {' -> '.join(prof.tactic_order) or '(orden global)'}")
+        print(f"      procedimientos: {len(prof.procedure_ids) or 'todos'}")
+    return 0
+
+
 def cmd_run(args) -> int:
     config = load_config(args.env)
     real = args.real
@@ -508,6 +563,29 @@ def build_parser() -> argparse.ArgumentParser:
     a_nar.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS)
     a_nar.add_argument("-o", "--output")
     a_nar.set_defaults(func=cmd_agent_narrative)
+    a_soc = agsub.add_parser("soc", help="triaje SOC de incidentes correlacionados")
+    a_soc.add_argument("--exercise")
+    a_soc.add_argument("--scope")
+    a_soc.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS)
+    a_soc.add_argument("--gap", type=float, default=900.0,
+                       help="segundos de ventana para agrupar en un incidente")
+    a_soc.set_defaults(func=cmd_agent_soc)
+
+    # -- fase 4: perfiles e informe de campana -----------------------------
+    r_camp = rpsub.add_parser("campaign", help="informe de campana en Markdown")
+    r_camp.add_argument("--exercise")
+    r_camp.add_argument("--scope")
+    r_camp.add_argument("--catalog", default=_DEFAULT_CATALOG)
+    r_camp.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS)
+    r_camp.add_argument("--gap", type=float, default=900.0)
+    r_camp.add_argument("-o", "--output")
+    r_camp.set_defaults(func=cmd_report_campaign)
+
+    pf = sub.add_parser("profile", help="perfiles de adversario")
+    pfsub = pf.add_subparsers(dest="profile_command", required=True)
+    pf_list = pfsub.add_parser("list", help="listar perfiles")
+    pf_list.add_argument("--dir", default="catalog/profiles")
+    pf_list.set_defaults(func=cmd_profile_list)
     return p
 
 

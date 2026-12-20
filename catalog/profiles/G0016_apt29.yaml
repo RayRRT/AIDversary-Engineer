@@ -1,0 +1,32 @@
+# Perfil de adversario inspirado en APT29 (G0016), construido con procedimientos
+# del catalogo propio. Emulacion benigna en el laboratorio: el perfil solo elige
+# y ordena dentro de lo que el alcance autoriza; no lo amplia.
+# Las fuentes de inteligencia son orientativas (mapeo didactico, no exhaustivo).
+group_id: G0016
+name: APT29 (emulacion de laboratorio)
+intel_sources:
+  - https://attack.mitre.org/groups/G0016/
+# Orden de tacticas tipico de una intrusion sigilosa: ejecucion -> descubrimiento
+# -> credenciales -> movimiento lateral -> coleccion -> C2/exfiltracion.
+tactic_order:
+  - execution
+  - discovery
+  - persistence
+  - privilege-escalation
+  - credential-access
+  - lateral-movement
+  - collection
+  - command-and-control
+  - exfiltration
+# Subconjunto representativo (ids de procedimiento del catalogo).
+procedure_ids:
+  - proc-powershell-exec
+  - proc-whoami
+  - proc-process-disc
+  - proc-domain-account-disc
+  - proc-run-key
+  - proc-kerberoasting
+  - proc-winrm-lateral
+  - proc-collect-local
+  - proc-web-c2
+  - proc-exfil-dns
