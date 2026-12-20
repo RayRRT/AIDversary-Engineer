@@ -70,3 +70,26 @@ Bucle: `detections deploy --technique T1016` despliega la regla pública (perfil
 `rawtext`) → se re-emula T1016 → debe pasar a `alertado` por una regla de
 comportamiento específica, con el delta de cobertura +1 **real** (no por el
 wrapper). Esa es la demostración de que el bucle funciona.
+
+Resultado (2026-12-20): **T1016 `registrado`→`alertado`** (regla "Network
+Configuration Discovery", TTD 89s) y **T1057 `registrado`→`alertado`** (regla
+"Process Discovery via tasklist", TTD 116s). Dos gaps cerrados, certificados por
+el scorer.
+
+## Lección de autoría de reglas (correlación por marcador)
+
+La correlación ata la alerta al run por el **marcador** (UUID). El marcador viaja
+en la línea de comandos del PowerShell del ejecutor, así que aparece en el evento
+de ese proceso y en el `ParentCommandLine` de sus **hijos directos** (p. ej.
+`cmd.exe`), pero **no** en los nietos. Por tanto una regla de comportamiento debe
+casar el evento que lleva el marcador:
+
+- ✅ casar el **término del comando** del hijo directo (`"ipconfig /all"`,
+  `"tasklist"`): ese evento tiene el marcador en su `ParentCommandLine`.
+- ❌ casar el `Image` del nieto (`"tasklist.exe"`): ese evento no lleva el
+  marcador → la alerta no correlaciona y el gap no se cierra.
+
+El primer intento de la regla de T1057 cazaba `tasklist.exe` (nieto) y quedó
+`registrado` ("solo alertó una regla de método"); corregida a `tasklist` (cmdline
+del hijo) cerró el gap. El propio bucle destapó el fallo — esa es la señal de un
+sistema fiable.
