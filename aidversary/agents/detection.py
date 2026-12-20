@@ -20,6 +20,12 @@ from ..coverage import CoverageReport
 from ..models import Procedure
 from .base import Agent, AgentProposal
 
+# Import perezoso para no acoplar el agente al paquete de detecciones si no se usa.
+try:  # pragma: no cover - solo para anotacion de tipos
+    from ..detections import DetectionLibrary
+except Exception:  # pragma: no cover
+    DetectionLibrary = None  # type: ignore
+
 _MARKER_TOKENS = ('"{marker}"', "{marker}", '"{host_ip}"', "{host_ip}")
 
 
@@ -54,7 +60,15 @@ class DeterministicDetectionAgent(Agent):
 
     def propose(
         self, report: CoverageReport, procedures: list[Procedure],
+        library: "DetectionLibrary | None" = None,
     ) -> list[AgentProposal]:
+        """Propone reglas para cada gap.
+
+        Si se pasa una ``library`` de detecciones publicas (Sigma/ESCU ya
+        convertidas al perfil del lab) y hay una regla publica para la tecnica,
+        se prefiere esa (con su procedencia) sobre la auto-derivada, que es
+        circular. Sin ``library`` el comportamiento es el de siempre.
+        """
         by_tech: dict[str, Procedure] = {p.technique_id: p for p in procedures}
         # Tecnicas a cubrir: gap real (descubierto) o sin registrar.
         wanted = [
@@ -70,6 +84,31 @@ class DeterministicDetectionAgent(Agent):
             proc = by_tech.get(cell.technique_id)
             if proc is None:
                 continue
+
+            # Camino preferente: regla publica importada para esta tecnica.
+            if library is not None:
+                imported = library.for_technique(cell.technique_id)
+                if imported:
+                    best = imported[0]
+                    proposals.append(AgentProposal(
+                        kind="imported_rule",
+                        title=f"Regla publica: {best.rule.title or best.rule.id}",
+                        body=best.spl,
+                        rationale=(
+                            f"La tecnica {cell.technique_id} quedo '{cell.status}'. "
+                            f"Existe una regla publica ({best.rule.source or 'sigma'}, "
+                            f"nivel {best.rule.level or '?'}) convertida al perfil "
+                            f"'{best.profile}' del lab. Se prefiere a una regla "
+                            f"derivada de nuestra propia telemetria (que es circular)."
+                        ),
+                        technique_id=cell.technique_id,
+                        metadata={"rule_name": best.rule.title or best.rule.id,
+                                  "source": best.rule.source, "host": cell.host,
+                                  "severity": best.rule.level or "medium",
+                                  "sigma_id": best.rule.id},
+                    ))
+                    continue
+
             spl = _candidate_spl(proc)
             if not spl:
                 continue

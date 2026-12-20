@@ -30,6 +30,7 @@ from .store import Store
 from .trace import AuditTrace
 
 _DEFAULT_CATALOG = "catalog/procedures"
+_DEFAULT_DETECTIONS = "catalog/detections"
 
 
 # --------------------------------------------------------------------------
@@ -364,6 +365,66 @@ def cmd_profile_list(args) -> int:
     return 0
 
 
+def cmd_detections_import(args) -> int:
+    """Importa reglas Sigma de un directorio y las convierte a SPL del lab."""
+    from .detections import DetectionLibrary
+    from .detections.fieldmap import get_profile
+    try:
+        profile = get_profile(args.profile)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    lib = DetectionLibrary.from_dir(args.dir, profile)
+    rules = lib.rules
+    if not rules:
+        print(f"Sin reglas convertibles en {args.dir} "
+              f"(perfil {profile.name}).")
+    for imp in rules:
+        techs = ", ".join(imp.techniques) or "(sin tecnica)"
+        print(f"\n### {imp.rule.title or imp.rule.id}  [{techs}]  "
+              f"nivel={imp.rule.level or '?'}  fuente={imp.rule.source}")
+        print(f"SPL ({profile.name}):\n  {imp.spl}")
+    if lib.errors:
+        print(f"\n{len(lib.errors)} regla(s) no convertidas (honesto, no en silencio):")
+        for src, why in lib.errors:
+            print(f"  - {src}: {why}")
+    return 0
+
+
+def cmd_detections_coverage(args) -> int:
+    """Cruza las tecnicas del catalogo con las reglas publicas importadas."""
+    from .detections import DetectionLibrary
+    from .detections.fieldmap import get_profile
+    try:
+        profile = get_profile(args.profile)
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
+    try:
+        procs = [p for (p, _h) in load_catalog(args.catalog).values()]
+    except CatalogError as exc:
+        print(f"ERROR de catalogo: {exc}", file=sys.stderr)
+        return 2
+    lib = DetectionLibrary.from_dir(args.dir, profile)
+    cov = lib.coverage(procs)
+    print(f"Cobertura de deteccion publica ({args.dir}, perfil {profile.name})")
+    print(f"  tecnicas del catalogo con regla publica: {len(cov.covered)}")
+    print(f"  tecnicas del catalogo SIN regla publica : {len(cov.uncovered)}")
+    print(f"  ratio: {cov.ratio:.0%}\n")
+    if cov.covered:
+        print("  cubiertas:")
+        for t in cov.covered:
+            names = ", ".join(r.rule.title or r.rule.id for r in lib.for_technique(t))
+            print(f"    {t:<12} {names}")
+    if cov.uncovered:
+        print("\n  gaps (sin regla publica, candidatas a derivar o importar):")
+        for t in cov.uncovered:
+            print(f"    {t}")
+    if cov.unused:
+        print(f"\n  reglas publicas de tecnicas fuera del catalogo: {len(cov.unused)}")
+    return 0
+
+
 def cmd_run(args) -> int:
     config = load_config(args.env)
     real = args.real
@@ -585,6 +646,22 @@ def build_parser() -> argparse.ArgumentParser:
     pfsub = pf.add_subparsers(dest="profile_command", required=True)
     pf_list = pfsub.add_parser("list", help="listar perfiles")
     pf_list.add_argument("--dir", default="catalog/profiles")
+
+    # Reutilizacion de deteccion publica (Sigma/ESCU) -> SPL del lab.
+    dt = sub.add_parser("detections",
+                        help="importar/convertir reglas publicas (Sigma) y medir cobertura")
+    dtsub = dt.add_subparsers(dest="detections_command", required=True)
+    d_imp = dtsub.add_parser("import", help="convertir reglas Sigma de un directorio a SPL")
+    d_imp.add_argument("--dir", default=_DEFAULT_DETECTIONS)
+    d_imp.add_argument("--profile", default="rawtext",
+                       help="perfil de campos: rawtext (lab, por defecto) o cim")
+    d_imp.set_defaults(func=cmd_detections_import)
+    d_cov = dtsub.add_parser("coverage",
+                            help="que tecnicas del catalogo tienen ya regla publica")
+    d_cov.add_argument("--dir", default=_DEFAULT_DETECTIONS)
+    d_cov.add_argument("--catalog", default=_DEFAULT_CATALOG)
+    d_cov.add_argument("--profile", default="rawtext")
+    d_cov.set_defaults(func=cmd_detections_coverage)
     pf_list.set_defaults(func=cmd_profile_list)
     return p
 

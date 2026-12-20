@@ -272,4 +272,14 @@ python -m aidversary.cli agent detect   --exercise <name>   # propose rules for 
 python -m aidversary.cli agent narrative --exercise <name>  # coverage narrative
 python -m aidversary.cli agent soc       --exercise <name>  # incident triage
 python -m aidversary.cli profile list
+
+# Reuse public detection content (Sigma/ESCU) deterministically, no LLM:
+python -m aidversary.cli detections import   --dir catalog/detections --profile rawtext
+python -m aidversary.cli detections coverage --dir catalog/detections
 ```
+
+`detections` converts public Sigma rules into SPL for *this* lab. The `rawtext`
+profile degrades field selectors to full-text terms over `wineventlog` (Sysmon
+is indexed as generic `XmlWinEventLog` with no TA, so CIM fields do not exist);
+the `cim` profile is the seam toward a TA/pySigma setup. Drop your own Sigma/ESCU
+rules (under their licenses) into `catalog/detections/`.

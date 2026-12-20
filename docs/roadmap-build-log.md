@@ -82,10 +82,43 @@ Tests after phase 5: **106 passing** (+12). `tests/test_phase5.py`.
 
 ---
 
+## Follow-up — ✅ reutilizacion de deteccion publica (Sigma/ESCU)
+
+Decidido contigo despierto: en vez de que un LLM invente SPL, reutilizar material
+publico de forma determinista. El agente de deteccion derivaba la regla de
+nuestra propia telemetria (circular); ahora hay un camino que trae conocimiento
+externo.
+
+| Pieza | Estado | Evidencia |
+|---|---|---|
+| Parser de un subconjunto de Sigma | ✅ | `aidversary/detections/sigma.py`; tecnicas de los tags `attack.tXXXX` |
+| Conversor Sigma -> SPL, consciente del perfil | ✅ | `detections/convert.py`; gramatica `and/or/not/()/N of sel*`; falla claro ante lo no soportado |
+| Perfil de campos | ✅ | `detections/fieldmap.py`: `rawtext` (lab, degrada campos a texto pleno sobre `wineventlog`) y `cim` (seam hacia la TA de Sysmon/pySigma) |
+| Biblioteca indexada por tecnica + cobertura | ✅ | `detections/library.py`; cruza el catalogo con las reglas publicas |
+| Integracion con el agente de deteccion | ✅ | `agents/detection.py` prefiere la regla publica importada (con procedencia) sobre la auto-derivada |
+| CLI | ✅ | `detections import`, `detections coverage` |
+| Directorio + ejemplos sinteticos | ✅ | `catalog/detections/` (README + 2 ejemplos de autoria propia) |
+
+Tests tras el follow-up: **118 passing** (+12). `tests/test_detections.py`.
+
+Por que el perfil es el nucleo del valor: en el lab Sysmon entra como
+`XmlWinEventLog` generico (sin TA), asi que no existen campos (`Image`,
+`CommandLine`) y una regla Sigma publica no casaria tal cual. `rawtext` la
+degrada a terminos de texto pleno (`search index=wineventlog EventCode=1
+"tasklist.exe"`), que es lo que si casa aqui. `cim` queda listo para el dia que
+instales la TA.
+
+Honesto: probado contra ejemplos sinteticos y el catalogo (cobertura 2/32); las
+reglas publicas reales (Sigma/ESCU, bajo sus licencias) las dejas tu en
+`catalog/detections/`. No se ha validado contra Splunk en vivo.
+
+---
+
 ## Summary
 
 Phases 2, 3, 4 and 5 built overnight, each committed separately. Test suite grew
-**52 → 106**. Phase-1 gate untouched. Nothing was run against the live lab (no
+**52 → 106**, then **-> 118** with the public-detection reuse follow-up.
+Phase-1 gate untouched. Nothing was run against the live lab (no
 destructive/outward action without you); everything above is validated in
 simulation and by unit/integration tests, as phase 1's core was before you ran
 it against the lab.

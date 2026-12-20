@@ -1,0 +1,23 @@
+# Ejemplo SINTETICO de autoria propia (no copiado de fuentes publicas).
+title: Network Configuration Discovery
+id: aidv-0001-0000-0000-0000-000000000002
+status: experimental
+description: Descubrimiento de configuracion de red (ipconfig / nltest) (T1016).
+author: AIDversary (ejemplo)
+level: low
+tags:
+  - attack.discovery
+  - attack.t1016
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    EventID: 1
+  selection_tool:
+    CommandLine|contains:
+      - 'ipconfig /all'
+      - 'nltest /domain_trusts'
+  condition: selection_img and selection_tool
+falsepositives:
+  - Diagnostico de red legitimo

@@ -1,0 +1,21 @@
+# Ejemplo SINTETICO de autoria propia (no copiado de fuentes publicas).
+# Solo para demostrar el conversor Sigma -> SPL sin descargar nada.
+title: Process Discovery via tasklist
+id: aidv-0001-0000-0000-0000-000000000001
+status: experimental
+description: Enumeracion de procesos con tasklist (emulacion T1057).
+author: AIDversary (ejemplo)
+level: low
+tags:
+  - attack.discovery
+  - attack.t1057
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    EventID: 1
+    Image|endswith: '\tasklist.exe'
+  condition: selection
+falsepositives:
+  - Inventario legitimo de administracion
