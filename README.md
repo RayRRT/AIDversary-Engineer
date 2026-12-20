@@ -228,7 +228,9 @@ aidversary/            Control plane (deterministic core)
   coverage.py          Coverage with expiry (phase 2)
   orchestrator.py      Continuous campaigns, durable state (phase 2)
   graph.py             Design graph: fact→procedure→fact DAG (phase 2)
-  dashboard.py         Static HTML dashboard v1 (phase 2)
+  dashboard.py         Static HTML dashboard v1 (phase 2, per-exercise snapshot)
+  dashboard_v2.py      Continuous dashboard v2 (all exercises: burndown + loop closures)
+  history.py           Pure history model (snapshots, honest transition classification)
   supervisor.py        Runner lifetime + heartbeat (phase 3)
   secrets.py           Ephemeral credentials (phase 3; OpenBao seam)
   deconflict.py        Deconfliction (phase 4)
@@ -266,6 +268,7 @@ Details and honest limits: [`docs/roadmap-build-log.md`](docs/roadmap-build-log.
 python -m aidversary.cli campaign run --scope <signed> --campaign-id c1 --cycles 3
 python -m aidversary.cli coverage show --exercise <name> --ttl 14
 python -m aidversary.cli report html --exercise <name> -o dashboard.html
+python -m aidversary.cli report dashboard -o dashboard-v2.html   # continuous: all exercises, gap burndown + loop closures
 python -m aidversary.cli report campaign --exercise <name> -o campaign.md
 python -m aidversary.cli graph export --format mermaid --scope <signed> -o graph.mmd
 python -m aidversary.cli agent detect   --exercise <name>   # propose rules for gaps

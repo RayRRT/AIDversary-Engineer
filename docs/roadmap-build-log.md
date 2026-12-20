@@ -144,6 +144,23 @@ real pero su búsqueda programada no había corrido aún → salía `registrado`
 Tests: **118 → 124**. Nada destructivo; R2/R3 (persistencia, credenciales, LSASS,
 Kerberoasting, lateral) NO ejecutado — a la espera de decisión de Ray.
 
+### Dashboard v2 — continuo (evolución, no foto)
+
+| Entregable | Estado | Detalle |
+|---|---|---|
+| Modelo de historia puro | ✅ | `aidversary/history.py` (sin sqlite/HTML): `snapshots`, `transitions`, `closures`, `to_review`; `tests/test_history.py` (9) |
+| Lectura de historia del almacén | ✅ | `Store.measurements(exercise)` — toda la serie fechada, no solo la última |
+| Dashboard v2 HTML | ✅ | `aidversary/dashboard_v2.py` + `report dashboard [--exercise ...]`; HTML autocontenido, SVG burndown sin JS |
+| Clasificación honesta de transiciones | ✅ | cierre / revisar / reparado — un cambio a peor NO se afirma como regresión; ver `docs/dashboard-v2.md` |
+
+Generado sobre datos reales del almacén (5 ejercicios, 59 mediciones):
+**4 cierres del bucle** (T1016 TTD 75s, T1018 50s, T1057 32s+116s) y **7 marcados
+"para revisar"** — todos `alertado→registrado`, que son el artefacto de timing
+(wait 25s → 75s), no regresiones. El dashboard los expone sin mentir. KPIs
+globales: 27 celdas medidas, 10 cubiertas, 17 gaps, 37% vigente, TTD mediana 66s.
+
+Tests: **124 → 133**.
+
 ---
 
 ## Summary

@@ -211,6 +211,33 @@ def cmd_report_html(args) -> int:
     return 0
 
 
+def cmd_report_dashboard(args) -> int:
+    from .history import History
+    from .dashboard_v2 import render_dashboard_v2
+    config = load_config(args.env)
+    store = Store(config.db_path)
+    exercises = args.exercise or store.exercises()
+    histories = [
+        History.from_rows(ex, store.measurements(ex)) for ex in exercises
+    ]
+    histories = [h for h in histories if h.events]
+    if not histories:
+        print("ERROR: no hay ejercicios con mediciones en el almacen.",
+              file=sys.stderr)
+        store.close()
+        return 2
+    trace = AuditTrace(config.trace_path)
+    trace_ok, trace_detail = trace.verify_chain()
+    html = render_dashboard_v2(histories, trace_ok=trace_ok,
+                               trace_detail=trace_detail)
+    Path(args.output).write_text(html, encoding="utf-8")
+    n = sum(len(h.events) for h in histories)
+    print(f"Dashboard v2 escrito en {args.output} ({len(html)} bytes) — "
+          f"{len(histories)} ejercicios, {n} mediciones")
+    store.close()
+    return 0
+
+
 def cmd_campaign_run(args) -> int:
     from .orchestrator import CampaignStore, ContinuousScheduler
     config = load_config(args.env)
@@ -652,6 +679,13 @@ def build_parser() -> argparse.ArgumentParser:
     r_html.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS)
     r_html.add_argument("-o", "--output", default="dashboard.html")
     r_html.set_defaults(func=cmd_report_html)
+
+    r_dash = rpsub.add_parser(
+        "dashboard", help="dashboard continuo v2 (evolucion, todos los ejercicios)")
+    r_dash.add_argument("--exercise", action="append",
+                        help="limitar a estos ejercicios (repetible); por defecto, todos")
+    r_dash.add_argument("-o", "--output", default="dashboard-v2.html")
+    r_dash.set_defaults(func=cmd_report_dashboard)
 
     cp = sub.add_parser("campaign", help="orquestacion continua")
     cpsub = cp.add_subparsers(dest="campaign_command", required=True)

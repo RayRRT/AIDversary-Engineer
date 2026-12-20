@@ -226,6 +226,27 @@ class Store:
             "SELECT DISTINCT exercise FROM runs WHERE tenant=? ORDER BY exercise",
             (tenant,))]
 
+    def measurements(self, exercise: str) -> list[dict]:
+        """Historia completa de mediciones de un ejercicio, ordenada en el tiempo.
+
+        A diferencia de ``latest_results`` (solo la ultima por celda), devuelve
+        TODAS las puntuaciones con su instante (``runs.ended_at``), para poder
+        reconstruir la evolucion: burndown de gaps y transiciones (cierres del
+        bucle, correcciones de medicion). Un dict por run puntuado:
+        ``technique_id, host, siem, result, ttd, at``.
+        """
+        rows = self._conn.execute(
+            "SELECT r.technique_id, r.host, s.siem, s.result, "
+            "s.time_to_detection_seconds AS ttd, r.ended_at AS at "
+            "FROM scores s JOIN runs r ON r.run_id = s.run_id "
+            "WHERE r.exercise=? ORDER BY r.ended_at, r.started_at", (exercise,))
+        return [
+            {"technique_id": row["technique_id"], "host": row["host"],
+             "siem": row["siem"], "result": row["result"],
+             "ttd": row["ttd"], "at": row["at"]}
+            for row in rows
+        ]
+
     def correlation_events(self, exercise: str) -> list[dict]:
         """Eventos para correlacionar: un dict por run puntuado, con su alerta
         (si la hubo). Determinista, ordenado por tiempo."""
