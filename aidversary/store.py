@@ -32,6 +32,7 @@ CREATE TABLE IF NOT EXISTS runs (
     exercise TEXT NOT NULL,
     scope_hash TEXT NOT NULL,
     campaign TEXT,
+    tenant TEXT,
     started_at TEXT,
     ended_at TEXT,
     clock_offset_seconds REAL,
@@ -80,7 +81,14 @@ class Store:
         self._conn = sqlite3.connect(self.path)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(_SCHEMA)
+        self._migrate()
         self._conn.commit()
+
+    def _migrate(self) -> None:
+        """Migraciones aditivas y no destructivas para BDs ya existentes."""
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(runs)")}
+        if "tenant" not in cols:   # multi-tenant (fase 5): columna anadida despues
+            self._conn.execute("ALTER TABLE runs ADD COLUMN tenant TEXT")
 
     def close(self) -> None:
         self._conn.close()
@@ -206,6 +214,17 @@ class Store:
         """Ejercicios con al menos un run (para informes y dashboards)."""
         return [r["exercise"] for r in self._conn.execute(
             "SELECT DISTINCT exercise FROM runs ORDER BY exercise")]
+
+    def tenants(self) -> list[str]:
+        """Inquilinos (clientes) con al menos un run. Multi-tenant fase 5."""
+        return [r["tenant"] for r in self._conn.execute(
+            "SELECT DISTINCT tenant FROM runs WHERE tenant IS NOT NULL "
+            "AND tenant <> '' ORDER BY tenant")]
+
+    def exercises_for_tenant(self, tenant: str) -> list[str]:
+        return [r["exercise"] for r in self._conn.execute(
+            "SELECT DISTINCT exercise FROM runs WHERE tenant=? ORDER BY exercise",
+            (tenant,))]
 
     def correlation_events(self, exercise: str) -> list[dict]:
         """Eventos para correlacionar: un dict por run puntuado, con su alerta

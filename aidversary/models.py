@@ -179,6 +179,7 @@ class Run:
     exercise: str
     scope_hash: str
     campaign: str = ""
+    tenant: str = ""            # cliente/inquilino (multi-tenant, fase 5)
     started_at: datetime | None = None   # reloj del host
     ended_at: datetime | None = None
     clock_offset_seconds: float = 0.0     # desfase host vs orquestador

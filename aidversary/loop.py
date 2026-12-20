@@ -149,7 +149,7 @@ class EmulationLoop:
             procedure_hash=phash, technique_id=proc.technique_id, host=host,
             user=self.default_user, marker=marker, command=proc.command,
             exercise=self.scope.exercise, scope_hash=self.scope.hash,
-            campaign=self.campaign, status="created",
+            campaign=self.campaign, tenant=self.scope.client, status="created",
         )
 
         # Paso 2: Pre-vuelo. Guardarrail (capa proxy de acciones + re-chequeo).

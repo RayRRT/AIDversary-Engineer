@@ -28,3 +28,7 @@ build/
 
 # Alcances firmados (artefactos generados, atados a la clave de firma)
 *.signed.yaml
+
+# Artefactos de compilacion de Rust (relay fase 5)
+rust/**/target/
+target/

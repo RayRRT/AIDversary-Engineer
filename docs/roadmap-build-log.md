@@ -57,3 +57,35 @@ Tests after phase 3: **84 passing** (+14). `tests/test_phase3.py`. Agents only
 | Campaign report (Markdown) | ✅ | `report.py` — analyst + SOC + proposed rules in one doc; `report campaign` |
 
 Tests after phase 4: **94 passing** (+10). `Store.correlation_events` feeds the SOC.
+
+---
+
+## Phase 5 — ✅ relay (incl. real Rust) + 2nd SIEM + multi-tenant; prod infra documented
+
+| Piece | State | Evidence |
+|---|---|---|
+| Executor relay protocol | ✅ | `executors/relay.py` (`RelayExecutor`, JSON-line protocol, injectable transport) |
+| Python reference relay | ✅ | `executors/relay_reference.py`; real subprocess end-to-end test (benign echo) |
+| **Rust relay** | ✅ built & verified | `rust/aidv-relay/` compiles `--release`; the Python `RelayExecutor` drives the Rust binary (cross-language test, skips if not built) |
+| Second SIEM (Elastic) | ✅ | `siem/elastic.py` implements `SiemConnector` against the ES `_search` DSL; tested with a faked HTTP transport (no live ES) |
+| Multi-tenant | ✅ | `tenant` column on `runs` (= scope.client) with a non-destructive migration; `Store.tenants()` / `exercises_for_tenant()` |
+
+Tests after phase 5: **106 passing** (+12). `tests/test_phase5.py`.
+
+### Honest seams (need your infra/keys, not validated against live services)
+- Elastic connector tested against mocked HTTP only — point it at a real
+  Elasticsearch to validate end to end.
+- Rust relay is a working skeleton (compiles, speaks the protocol); it is not a
+  hardened, authenticated production relay — add auth/TLS before deploying.
+- The connectors are constructor-injected by design; wiring `--executor relay` /
+  `--siem elastic` into the CLI is a thin follow-up when you pick the infra.
+
+---
+
+## Summary
+
+Phases 2, 3, 4 and 5 built overnight, each committed separately. Test suite grew
+**52 → 106**. Phase-1 gate untouched. Nothing was run against the live lab (no
+destructive/outward action without you); everything above is validated in
+simulation and by unit/integration tests, as phase 1's core was before you ran
+it against the lab.
