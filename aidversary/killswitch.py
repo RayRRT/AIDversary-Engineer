@@ -50,6 +50,11 @@ class KillSwitch:
         self._reason = ""
         self._who = ""
         self._at: datetime | None = None
+        # Nivel fino (fase 3): parada por alcance/agente sin frenar todo.
+        self._scopes: dict[str, KillSwitchStatus] = {}
+        # Oyentes a los que avisar cuando se engancha un alcance (p. ej. el
+        # gestor de secretos, para revocar sus credenciales efimeras).
+        self._listeners: list = []
 
     def engage(self, reason: str, who: str, level: str = "global") -> KillSwitchStatus:
         with self._lock:
@@ -60,10 +65,41 @@ class KillSwitch:
             self._at = datetime.now(timezone.utc)
             # Construir el estado aqui dentro: self.status() reacquiriria el lock
             # (no reentrante) y bloquearia.
-            return KillSwitchStatus(
+            status = KillSwitchStatus(
                 engaged=self._engaged, level=self._level, reason=self._reason,
                 who=self._who, at=self._at,
             )
+            listeners = list(self._listeners)
+        # Avisar fuera del lock para no bloquear si un oyente reentra.
+        for cb in listeners:
+            cb(None, status)   # scope=None => parada global
+        return status
+
+    def engage_scope(self, scope_id: str, reason: str, who: str) -> KillSwitchStatus:
+        """Nivel fino: para solo ``scope_id`` (un runner/agente/ejercicio), sin
+        frenar el resto. La parada global siempre prevalece sobre esto."""
+        with self._lock:
+            status = KillSwitchStatus(
+                engaged=True, level="scope", reason=reason, who=who,
+                at=datetime.now(timezone.utc),
+            )
+            self._scopes[scope_id] = status
+            listeners = list(self._listeners)
+        for cb in listeners:
+            cb(scope_id, status)
+        return status
+
+    def add_listener(self, callback) -> None:
+        """Registra ``callback(scope_id_or_None, status)`` para cada engage.
+
+        ``scope_id=None`` significa parada global. Lo usa el gestor de secretos
+        para revocar leases al activarse el kill switch."""
+        with self._lock:
+            self._listeners.append(callback)
+
+    def engaged_scopes(self) -> dict[str, KillSwitchStatus]:
+        with self._lock:
+            return dict(self._scopes)
 
     def reset(self) -> None:
         """Reanudar exige una accion explicita (la propuesta lo pide)."""
@@ -73,11 +109,21 @@ class KillSwitch:
             self._reason = ""
             self._who = ""
             self._at = None
+            self._scopes.clear()
+
+    def reset_scope(self, scope_id: str) -> None:
+        with self._lock:
+            self._scopes.pop(scope_id, None)
 
     @property
     def is_engaged(self) -> bool:
         with self._lock:
             return self._engaged
+
+    def is_engaged_for(self, scope_id: str) -> bool:
+        """True si hay parada global O una parada fina para ``scope_id``."""
+        with self._lock:
+            return self._engaged or scope_id in self._scopes
 
     def status(self) -> KillSwitchStatus:
         with self._lock:

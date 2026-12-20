@@ -265,6 +265,50 @@ def cmd_campaign_run(args) -> int:
     return 0
 
 
+def _exercise_report(args):
+    config = load_config(args.env)
+    exercise = args.exercise
+    if not exercise and args.scope:
+        exercise = Scope.load_yaml(args.scope).exercise
+    if not exercise:
+        print("ERROR: indica --exercise o --scope.", file=sys.stderr)
+        return None, None, None
+    store, report = _coverage_report(config, exercise, args.ttl)
+    return config, store, report
+
+
+def cmd_agent_detect(args) -> int:
+    from .agents import DeterministicDetectionAgent
+    config, store, report = _exercise_report(args)
+    if report is None:
+        return 2
+    procs = [p for (p, _h) in load_catalog(args.catalog).values()]
+    proposals = DeterministicDetectionAgent().propose(report, procs)
+    if not proposals:
+        print("Sin gaps que cubrir: no hay reglas que proponer.")
+    for pr in proposals:
+        print(f"\n### {pr.title}  [{pr.technique_id}]  (requiere aprobacion)")
+        print(f"porque: {pr.rationale}")
+        print(f"SPL propuesto:\n  {pr.body}")
+    store.close()
+    return 0
+
+
+def cmd_agent_narrative(args) -> int:
+    from .agents import DeterministicAnalystAgent
+    config, store, report = _exercise_report(args)
+    if report is None:
+        return 2
+    text = DeterministicAnalystAgent().narrative(report)
+    if args.output:
+        Path(args.output).write_text(text, encoding="utf-8")
+        print(f"Informe escrito en {args.output}")
+    else:
+        print(text)
+    store.close()
+    return 0
+
+
 def cmd_run(args) -> int:
     config = load_config(args.env)
     real = args.real
@@ -448,10 +492,32 @@ def build_parser() -> argparse.ArgumentParser:
     cp_run.add_argument("--host")
     cp_run.add_argument("--user")
     cp_run.set_defaults(func=cmd_campaign_run)
+
+    # -- fase 3: agentes (deterministas, sin LLM) --------------------------
+    ag = sub.add_parser("agent", help="agentes deterministas (proponen, no aplican)")
+    agsub = ag.add_subparsers(dest="agent_command", required=True)
+    a_det = agsub.add_parser("detect", help="proponer reglas para los gaps de cobertura")
+    a_det.add_argument("--exercise")
+    a_det.add_argument("--scope")
+    a_det.add_argument("--catalog", default=_DEFAULT_CATALOG)
+    a_det.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS)
+    a_det.set_defaults(func=cmd_agent_detect)
+    a_nar = agsub.add_parser("narrative", help="informe de cobertura (analista)")
+    a_nar.add_argument("--exercise")
+    a_nar.add_argument("--scope")
+    a_nar.add_argument("--ttl", type=int, default=DEFAULT_TTL_DAYS)
+    a_nar.add_argument("-o", "--output")
+    a_nar.set_defaults(func=cmd_agent_narrative)
     return p
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Consola robusta: evitar fallos cp1252 al imprimir acentos/guiones largos.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[attr-defined]
+        except (AttributeError, ValueError):
+            pass
     parser = build_parser()
     args = parser.parse_args(argv)
     return args.func(args)

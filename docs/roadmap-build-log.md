@@ -26,3 +26,20 @@ techniques are outside the phase-1 scope, so the 5-result run is unchanged).
 Note: `campaign run` picks `allowed_hosts[0]`; because the scope's canonical form
 sorts hosts, that is `evildc1` (pre-existing scope-dump behavior). Pass `--host`
 to override. Not a regression from this work.
+
+---
+
+## Phase 3 — ✅ working locally, LLM/OpenBao are documented seams
+
+| Piece | State | Evidence |
+|---|---|---|
+| Per-scope / per-agent kill switch | ✅ | `killswitch.py` (`engage_scope`, `is_engaged_for`, listeners); global still wins |
+| Runner supervisor (lifetime + heartbeat) | ✅ | `supervisor.py`; kills over-age / stale, engages the scope's fine kill |
+| Ephemeral credentials | ✅ | `secrets.py` `EphemeralSecretsProvider` (TTL, revoke, revoke-on-kill) |
+| OpenBao provider | 🧩 | `secrets.py` `OpenBaoProvider` — interface documented, raises until a bao server/token is wired |
+| Detection agent (deterministic) | ✅ | `agents/detection.py` — proposes marker-free SPL for coverage gaps; `agent detect` |
+| Analyst agent (deterministic) | ✅ | `agents/analyst.py` — deterministic coverage narrative; `agent narrative` |
+| LLM agent | 🧩 | `agents/base.py` `LLMAgent` — same interface, raises until a model client is injected (no key, no AI in core) |
+
+Tests after phase 3: **84 passing** (+14). `tests/test_phase3.py`. Agents only
+*propose*; nothing is deployed or scope-widened without the guardrail + approval.
