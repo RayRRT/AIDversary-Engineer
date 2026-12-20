@@ -1,14 +1,14 @@
-"""Dashboard v2 (continuo): la evolucion, no solo la foto.
+"""Dashboard v2 (continuous): the evolution, not just the snapshot.
 
-v1 (``dashboard.py``) responde "¿como estoy ahora en este ejercicio?". v2
-responde "¿como he llegado hasta aqui, en todo?": burndown de gaps en el tiempo,
-cierres del bucle (antes/despues, con su TTD) y los cambios a peor que un humano
-debe revisar. Agrega todos los ejercicios del almacen.
+v1 (``dashboard.py``) answers "how am I right now in this exercise?". v2
+answers "how did I get here, across everything?": burndown of gaps over time,
+loop closures (before/after, with their TTD) and the changes for the worse that a human
+must review. It aggregates all the exercises in the store.
 
-Mismo contrato que v1: un unico HTML autocontenido, CSS en linea, sin servidor,
-sin red, sin JS, sin dependencias. El grafico es SVG calculado de forma
-determinista. Todo se deriva de ``History`` (de ``history.py``), que a su vez
-sale del almacen. Nada escrito a mano. Determinista salvo la marca de generacion.
+Same contract as v1: a single self-contained HTML, inline CSS, no server,
+no network, no JS, no dependencies. The chart is SVG computed
+deterministically. Everything is derived from ``History`` (from ``history.py``), which in turn
+comes from the store. Nothing written by hand. Deterministic except for the generation timestamp.
 """
 from __future__ import annotations
 
@@ -30,11 +30,11 @@ _RESULT_COLOR = {
 }
 
 _KIND_LABEL = {
-    TransitionKind.CIERRE: "cierre (gap → cubierto)",
-    TransitionKind.REVISAR: "revisar (cubierto → no cubierto)",
-    TransitionKind.REPARADO: "reparado (error → medible)",
-    TransitionKind.REGRESION_MEDIBLE: "se rompio (medible → error)",
-    TransitionKind.OTRO: "otro",
+    TransitionKind.CIERRE: "closure (gap &rarr; covered)",
+    TransitionKind.REVISAR: "review (covered &rarr; not covered)",
+    TransitionKind.REPARADO: "repaired (error &rarr; measurable)",
+    TransitionKind.REGRESION_MEDIBLE: "broke (measurable &rarr; error)",
+    TransitionKind.OTRO: "other",
 }
 
 
@@ -55,12 +55,12 @@ def _result_badge(r: Result) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Grafico burndown: SVG puro, coordenadas calculadas, sin JS.
+# Burndown chart: pure SVG, computed coordinates, no JS.
 # ---------------------------------------------------------------------------
 
 def _burndown_svg(points: list[SnapshotPoint]) -> str:
     if len(points) < 2:
-        return '<p class="muted">Una sola medicion: aun no hay evolucion que trazar.</p>'
+        return '<p class="muted">A single measurement: there is no evolution to plot yet.</p>'
     w, h = 640, 180
     pad_l, pad_r, pad_t, pad_b = 36, 12, 12, 28
     plot_w, plot_h = w - pad_l - pad_r, h - pad_t - pad_b
@@ -98,20 +98,20 @@ def _burndown_svg(points: list[SnapshotPoint]) -> str:
         f'{_esc(_short_time(points[-1].at))}</text>')
     return (
         f'<svg viewBox="0 0 {w} {h}" class="chart" role="img" '
-        f'aria-label="Burndown de gaps y cobertura en el tiempo">'
+        f'aria-label="Burndown of gaps and coverage over time">'
         f'{grid}'
         f'<path d="{path(gaps)}" fill="none" stroke="#cf222e" stroke-width="2"/>'
         f'<path d="{path(covered)}" fill="none" stroke="#1a7f37" stroke-width="2"/>'
         f'{dots}{xlabels}</svg>'
         '<p class="legend">'
-        '<span class="key" style="color:#1a7f37">● cubiertas</span> '
-        '<span class="key" style="color:#cf222e">● gaps</span> '
-        '<span class="muted">(sin caducidad: foto operativa de cada medicion)</span>'
+        '<span class="key" style="color:#1a7f37">&bull; covered</span> '
+        '<span class="key" style="color:#cf222e">&bull; gaps</span> '
+        '<span class="muted">(no expiry: operational snapshot of each measurement)</span>'
         '</p>')
 
 
 # ---------------------------------------------------------------------------
-# Tablas
+# Tables
 # ---------------------------------------------------------------------------
 
 def _transitions_table(rows: list[Transition], *, empty: str) -> str:
@@ -120,13 +120,13 @@ def _transitions_table(rows: list[Transition], *, empty: str) -> str:
     body = "".join(
         f"<tr><td>{_esc(t.exercise)}</td><td>{_esc(t.technique_id)}</td>"
         f"<td>{_esc(t.host)}</td>"
-        f"<td>{_result_badge(t.before)} → {_result_badge(t.after)}</td>"
+        f"<td>{_result_badge(t.before)} &rarr; {_result_badge(t.after)}</td>"
         f"<td>{(f'{t.ttd:.0f} s' if t.ttd else '-')}</td>"
         f"<td>{_esc(_short_time(t.at))}</td></tr>"
         for t in rows)
     return (
-        '<table><tr><th>Ejercicio</th><th>Tecnica</th><th>Host</th>'
-        '<th>Antes → Despues</th><th>TTD</th><th>Cuando</th></tr>'
+        '<table><tr><th>Exercise</th><th>Technique</th><th>Host</th>'
+        '<th>Before &rarr; After</th><th>TTD</th><th>When</th></tr>'
         f"{body}</table>")
 
 
@@ -137,26 +137,26 @@ def _coverage_table(cells) -> str:
         f"<td>{(f'{c.ttd:.0f} s' if c.ttd else '-')}</td></tr>"
         for c in cells)
     return (
-        '<table><tr><th>Tecnica</th><th>Host</th><th>SIEM</th>'
-        '<th>Ultimo resultado</th><th>TTD</th></tr>'
+        '<table><tr><th>Technique</th><th>Host</th><th>SIEM</th>'
+        '<th>Last result</th><th>TTD</th></tr>'
         f"{body}</table>")
 
 
 # ---------------------------------------------------------------------------
-# Render principal
+# Main render
 # ---------------------------------------------------------------------------
 
 def render_dashboard_v2(
     histories: list[History],
     *,
     now: datetime | None = None,
-    title: str = "AIDversary — dashboard continuo",
+    title: str = "AIDversary &mdash; continuous dashboard",
     trace_ok: bool | None = None,
     trace_detail: str = "",
 ) -> str:
     now = now or datetime.now(timezone.utc)
 
-    # Agregados globales sobre el estado ACTUAL (ultima medicion por celda).
+    # Global aggregates over the CURRENT state (last measurement per cell).
     all_current = [c for h in histories for c in h.current_cells()]
     counting = [c for c in all_current if c.counts]
     total = len(counting)
@@ -170,19 +170,19 @@ def render_dashboard_v2(
     reviews = [t for h in histories for t in h.to_review()]
 
     tiles = [
-        ("Celdas medidas", str(total), "#24292f"),
-        ("Cubiertas (comportamiento)", str(covered), "#1a7f37"),
-        ("Gaps reales", str(gaps), "#cf222e"),
-        ("Cobertura vigente", f"{ratio:.0f}%", "#0969da"),
-        ("TTD mediana", ttd_med, "#8250df"),
-        ("Cierres del bucle", str(len(closures)), "#1a7f37"),
+        ("Measured cells", str(total), "#24292f"),
+        ("Covered (behavior)", str(covered), "#1a7f37"),
+        ("Real gaps", str(gaps), "#cf222e"),
+        ("Current coverage", f"{ratio:.0f}%", "#0969da"),
+        ("Median TTD", ttd_med, "#8250df"),
+        ("Loop closures", str(len(closures)), "#1a7f37"),
     ]
     tiles_html = "".join(
         f'<div class="tile"><div class="tv" style="color:{c}">{_esc(v)}</div>'
         f'<div class="tl">{_esc(label)}</div></div>'
         for label, v, c in tiles)
 
-    # Secciones por ejercicio (solo las que tienen historia que contar).
+    # Sections per exercise (only those with a history to tell).
     sections = []
     for h in sorted(histories, key=lambda x: x.exercise):
         pts = h.snapshots()
@@ -191,30 +191,30 @@ def render_dashboard_v2(
         tot = sum(1 for c in cells if c.counts)
         sections.append(
             f'<section class="card"><h3>{_esc(h.exercise)} '
-            f'<span class="muted">· {cov}/{tot} cubiertas · '
-            f'{len(h.events)} mediciones</span></h3>'
+            f'<span class="muted">&middot; {cov}/{tot} covered &middot; '
+            f'{len(h.events)} measurements</span></h3>'
             f'{_burndown_svg(pts)}'
-            '<details><summary>Cobertura actual por celda</summary>'
+            '<details><summary>Current coverage per cell</summary>'
             f'{_coverage_table(cells)}</details></section>')
 
     if trace_ok is None:
         trace_block = ""
     else:
         color = "#1a7f37" if trace_ok else "#cf222e"
-        label = "integra" if trace_ok else "ROTA"
+        label = "intact" if trace_ok else "BROKEN"
         trace_block = (
-            f'<section class="card"><h3>Cadena de traza</h3>'
+            f'<section class="card"><h3>Trace chain</h3>'
             f'<p><span class="badge" style="background:{color}">{label}</span> '
             f'{_esc(trace_detail)}</p></section>')
 
     review_note = (
-        '<p class="muted">Un <b>cambio a peor</b> no es automaticamente una '
-        'regresion: puede ser una correccion de medicion (p.ej. una espera mas '
-        'larga que deja de contar falsos positivos). El sistema no lo afirma; '
-        'lo marca para que lo revise un humano.</p>')
+        '<p class="muted">A <b>change for the worse</b> is not automatically a '
+        'regression: it may be a measurement correction (e.g. a longer '
+        'wait that stops counting false positives). The system does not assert it; '
+        'it flags it for a human to review.</p>')
 
     return f"""<!DOCTYPE html>
-<html lang="es"><head><meta charset="utf-8">
+<html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{_esc(title)}</title>
 <style>
@@ -249,19 +249,19 @@ def render_dashboard_v2(
 </style></head>
 <body><div class="wrap">
   <h1>{_esc(title)}</h1>
-  <p class="sub">Generado {_esc(now.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))}
-     · {len(histories)} ejercicios · derivado del almacen, sin datos a mano</p>
+  <p class="sub">Generated {_esc(now.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'))}
+     &middot; {len(histories)} exercises &middot; derived from the store, no data by hand</p>
 
   <div class="tiles">{tiles_html}</div>
 
   <section class="card">
-    <h3>Cierres del bucle <span class="muted">· emular → medir → desplegar → re-medir</span></h3>
-    {_transitions_table(closures, empty="Aun no hay cierres (gap → cubierto) registrados.")}
+    <h3>Loop closures <span class="muted">&middot; emulate &rarr; measure &rarr; deploy &rarr; re-measure</span></h3>
+    {_transitions_table(closures, empty="No closures (gap &rarr; covered) recorded yet.")}
   </section>
 
   <section class="card">
-    <h3>Para revisar <span class="muted">· cambios a peor</span></h3>
-    {_transitions_table(reviews, empty="Nada marcado para revisar.")}
+    <h3>To review <span class="muted">&middot; changes for the worse</span></h3>
+    {_transitions_table(reviews, empty="Nothing flagged for review.")}
     {review_note}
   </section>
 

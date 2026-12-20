@@ -1,10 +1,10 @@
-"""Agente analista determinista (fase 3).
+"""Deterministic analyst agent (phase 3).
 
-Redacta un informe en Markdown a partir de la cobertura y los resultados de una
-campana: estado general, mejores/peores tiempos hasta deteccion, gaps y una
-recomendacion priorizada. Es determinista (mismas entradas, mismo texto) para
-que dos semanas sean comparables. No usa LLM; cuando se enchufe uno, producira
-el mismo tipo de ``AgentProposal`` (kind='narrative').
+Writes a Markdown report from the coverage and results of a
+campaign: overall status, best/worst times to detection, gaps and a
+prioritized recommendation. It is deterministic (same inputs, same text) so
+that two weeks are comparable. It uses no LLM; when one is plugged in, it will produce
+the same kind of ``AgentProposal`` (kind='narrative').
 """
 from __future__ import annotations
 
@@ -19,26 +19,26 @@ class DeterministicAnalystAgent(Agent):
     def propose(self, report: CoverageReport) -> list[AgentProposal]:
         return [AgentProposal(
             kind="narrative",
-            title=f"Informe de cobertura — {report.exercise}",
+            title=f"Coverage report - {report.exercise}",
             body=self.narrative(report),
-            rationale="Resumen determinista derivado de los runs y la cobertura.",
+            rationale="Deterministic summary derived from the runs and coverage.",
         )]
 
     def narrative(self, report: CoverageReport) -> str:
         pct = round(report.coverage_ratio * 100)
         lines = [
-            f"# Informe de cobertura — {report.exercise}",
+            f"# Coverage report - {report.exercise}",
             "",
-            f"- Generado: {report.generated_at.isoformat(timespec='seconds')}",
-            f"- Validez (TTL): {report.ttl_days} dias",
-            f"- Cobertura vigente: **{pct}%** "
-            f"({report.covered}/{report.total} celdas cubiertas)",
-            f"- Expiradas (re-probar): {report.expired}",
-            f"- Gaps reales (telemetria sin regla): {report.gaps}",
+            f"- Generated: {report.generated_at.isoformat(timespec='seconds')}",
+            f"- Validity (TTL): {report.ttl_days} days",
+            f"- Current coverage: **{pct}%** "
+            f"({report.covered}/{report.total} cells covered)",
+            f"- Expired (re-test): {report.expired}",
+            f"- Real gaps (telemetry without a rule): {report.gaps}",
             "",
         ]
 
-        # Tiempos hasta deteccion de lo cubierto.
+        # Times to detection of what is covered.
         ttds = [(c.technique_id, c.time_to_detection_seconds)
                 for c in report.cells
                 if c.covered and c.time_to_detection_seconds is not None]
@@ -48,37 +48,37 @@ class DeterministicAnalystAgent(Agent):
             slowest = ttds[-1]
             avg = sum(t for _, t in ttds) / len(ttds)
             lines += [
-                "## Tiempos hasta deteccion",
+                "## Times to detection",
                 "",
-                f"- Mas rapida: {fastest[0]} en {fastest[1]:.0f}s",
-                f"- Mas lenta: {slowest[0]} en {slowest[1]:.0f}s",
-                f"- Media: {avg:.0f}s",
+                f"- Fastest: {fastest[0]} in {fastest[1]:.0f}s",
+                f"- Slowest: {slowest[0]} in {slowest[1]:.0f}s",
+                f"- Average: {avg:.0f}s",
                 "",
             ]
 
-        # Gaps y expiradas, lo que hay que atacar primero.
+        # Gaps and expired ones, what must be tackled first.
         stale = report.stale_cells()
         if stale:
-            lines += ["## Pendiente de atencion (prioridad)", ""]
+            lines += ["## Pending attention (priority)", ""]
             for c in stale:
-                motivo = ("caducada, re-probar" if c.status == "expirado"
-                          else "sin deteccion, proponer regla")
-                lines.append(f"- **{c.technique_id}** en {c.host}: {motivo} "
-                             f"(ultimo: {c.result.value})")
+                motivo = ("expired, re-test" if c.status == "expirado"
+                          else "no detection, propose a rule")
+                lines.append(f"- **{c.technique_id}** on {c.host}: {motivo} "
+                             f"(last: {c.result.value})")
             lines.append("")
 
-        # Recomendacion.
+        # Recommendation.
         if report.gaps:
             lines += [
-                "## Recomendacion",
+                "## Recommendation",
                 "",
-                f"Hay {report.gaps} tecnicas con telemetria pero sin deteccion. "
-                "El agente de deteccion puede proponer reglas candidatas (ver "
-                "`aidversary detect propose`); revisa y, si procede, despliegalas "
-                "con aprobacion. Prioriza por tactica de mayor impacto.",
+                f"There are {report.gaps} techniques with telemetry but no detection. "
+                "The detection agent can propose candidate rules (see "
+                "`aidversary detect propose`); review and, if appropriate, deploy them "
+                "with approval. Prioritize by the highest-impact tactic.",
                 "",
             ]
         else:
-            lines += ["## Recomendacion", "",
-                      "Sin gaps abiertos. Mantener la vigilancia de caducidades.", ""]
+            lines += ["## Recommendation", "",
+                      "No open gaps. Keep watching for expirations.", ""]
         return "\n".join(lines)

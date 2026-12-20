@@ -1,14 +1,14 @@
-"""Relay de referencia en Python (fase 5).
+"""Reference relay in Python (phase 5).
 
-Implementa el lado del relay del protocolo JSON por lineas: lee peticiones de
-stdin y ejecuta el comando en la maquina local, devolviendo la evidencia. Es la
-referencia ejecutable del protocolo (el relay de produccion en Rust habla el
-mismo). Util para probar ``RelayExecutor`` de punta a punta sin el binario Rust.
+Implements the relay side of the line-based JSON protocol: reads requests from
+stdin and runs the command on the local machine, returning the evidence. It is
+the executable reference of the protocol (the production relay in Rust speaks the
+same one). Useful for testing ``RelayExecutor`` end to end without the Rust binary.
 
-AVISO: este relay EJECUTA lo que recibe. Pensado para el host objetivo en un
-laboratorio autorizado. No lo expongas sin autenticacion.
+WARNING: this relay EXECUTES what it receives. Intended for the target host in an
+authorized lab. Do not expose it without authentication.
 
-Uso: ``python -m aidversary.executors.relay_reference`` (una peticion por linea).
+Usage: ``python -m aidversary.executors.relay_reference`` (one request per line).
 """
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def main() -> int:
         try:
             request = json.loads(raw)
         except json.JSONDecodeError:
-            sys.stdout.write(json.dumps({"exit_code": 1, "error": "json invalido"}) + "\n")
+            sys.stdout.write(json.dumps({"exit_code": 1, "error": "invalid json"}) + "\n")
             sys.stdout.flush()
             continue
         resp = handle(request)

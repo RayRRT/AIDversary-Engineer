@@ -1,16 +1,16 @@
-"""Traza de auditoria append-only, encadenada por hash.
+"""Append-only audit trace, hash-chained.
 
-Cada accion queda registrada, atada al ejercicio y al alcance, en un
-almacenamiento al que solo se puede anadir (propuesta: seccion "Traza de
-auditoria"). Cada entrada incluye el hash de la anterior, de modo que alterar o
-borrar una entrada rompe la cadena y ``verify_chain`` lo detecta.
+Every action is recorded, tied to the exercise and the scope, in append-only
+storage (proposal: "Audit trace" section). Each entry includes the hash of the
+previous one, so altering or deleting an entry breaks the chain and
+``verify_chain`` detects it.
 
-En fase 1 el almacen es un fichero JSON Lines. La copia WORM (S3 Object Lock) y
-los sellos firmados periodicos llegan en el modo comercial. La interfaz no
-expone metodos de update/delete a proposito.
+In phase 1 the store is a JSON Lines file. The WORM copy (S3 Object Lock) and
+periodic signed seals come in the commercial mode. The interface deliberately
+does not expose update/delete methods.
 
-Sin datos sensibles: ``redact`` borra claves que parezcan secretos antes de
-escribir (la credencial se registra por id, nunca por valor).
+No sensitive data: ``redact`` wipes keys that look like secrets before writing
+(the credential is recorded by id, never by value).
 """
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ _SECRET_HINTS = (
 
 
 def redact(obj: Any) -> Any:
-    """Redacta recursivamente valores cuyas claves parezcan secretos."""
+    """Recursively redact values whose keys look like secrets."""
     if isinstance(obj, dict):
         out: dict[str, Any] = {}
         for k, v in obj.items():
@@ -52,12 +52,12 @@ class TraceEntry:
     at: str
     exercise: str
     scope_hash: str
-    actor: str          # agente/operador/sistema
-    event: str          # tipo de evento
+    actor: str          # agent/operator/system
+    event: str          # event type
     data: dict[str, Any]
     prev_hash: str
     entry_hash: str
-    priority: str = "normal"   # "high" para rechazos del guardarrail y kill switch
+    priority: str = "normal"   # "high" for guardrail denials and kill switch
 
     def to_json(self) -> str:
         return canonical_json(
@@ -81,7 +81,7 @@ def _compute_hash(payload: dict[str, Any], prev_hash: str) -> str:
 
 
 class AuditTrace:
-    """Traza encadenada por hash sobre un fichero append-only (JSON Lines)."""
+    """Hash-chained trace over an append-only file (JSON Lines)."""
 
     def __init__(self, path: str | os.PathLike) -> None:
         self.path = Path(path)
@@ -145,19 +145,19 @@ class AuditTrace:
                     yield json.loads(line)
 
     def verify_chain(self) -> tuple[bool, str]:
-        """Recorre la cadena y comprueba que ningun eslabon fue alterado.
+        """Walk the chain and check that no link was altered.
 
-        Devuelve (ok, motivo). Recalcula cada hash a partir del contenido y del
-        hash previo; cualquier modificacion, borrado o reordenacion lo rompe.
+        Returns (ok, reason). Recomputes each hash from the content and the
+        previous hash; any modification, deletion or reordering breaks it.
         """
         prev = GENESIS
         expected_seq = 0
         for entry in self.entries():
             expected_seq += 1
             if entry.get("seq") != expected_seq:
-                return False, f"secuencia rota en seq={entry.get('seq')} (esperada {expected_seq})"
+                return False, f"sequence broken at seq={entry.get('seq')} (expected {expected_seq})"
             if entry.get("prev_hash") != prev:
-                return False, f"prev_hash no encadena en seq={entry.get('seq')}"
+                return False, f"prev_hash does not chain at seq={entry.get('seq')}"
             payload = {
                 "seq": entry["seq"],
                 "at": entry["at"],
@@ -171,6 +171,6 @@ class AuditTrace:
             }
             recomputed = _compute_hash(payload, prev)
             if recomputed != entry.get("entry_hash"):
-                return False, f"hash alterado en seq={entry['seq']}"
+                return False, f"hash altered at seq={entry['seq']}"
             prev = entry["entry_hash"]
-        return True, f"cadena integra ({expected_seq} entradas)"
+        return True, f"chain intact ({expected_seq} entries)"

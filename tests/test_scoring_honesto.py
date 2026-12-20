@@ -1,4 +1,4 @@
-"""Scoring honesto: una alerta SOLO de metodo no cubre la tecnica."""
+"""Honest scoring: a method-ONLY alert does not cover the technique."""
 from datetime import datetime, timezone
 
 from aidversary.models import DetectionHit, Result
@@ -27,7 +27,7 @@ def test_method_only_alert_does_not_cover_technique():
                              rule_matches_on_test=0, run_start=T0,
                              method_rule_names=METHOD))
     assert out.result == Result.LOGGED
-    assert "metodo" in out.explanation
+    assert "method" in out.explanation
 
 
 def test_behavior_plus_method_is_alerted_with_behavior_ttd():
@@ -37,7 +37,7 @@ def test_behavior_plus_method_is_alerted_with_behavior_ttd():
                              rule_matches_on_test=0, run_start=T0,
                              method_rule_names=METHOD))
     assert out.result == Result.ALERTED
-    # El TTD debe venir de la regla de comportamiento, no de la de metodo.
+    # The TTD must come from the behavior rule, not the method rule.
     assert out.time_to_detection_seconds == 30
 
 

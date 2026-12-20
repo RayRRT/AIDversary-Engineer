@@ -1,13 +1,14 @@
-"""Conector de Elastic (fase 5): el segundo SIEM.
+"""Elastic connector (phase 5): the second SIEM.
 
-Demuestra que la capa de abstraccion aguanta otro SIEM sin tocar el bucle ni la
-puntuacion: implementa ``SiemConnector`` contra el DSL de busqueda de
-Elasticsearch (``_search``). La correlacion sigue el mismo principio que Splunk:
-nivel 1 por marcador (el run_id literal en el evento), ventana por tiempo y host.
+Demonstrates that the abstraction layer holds up with another SIEM without
+touching the loop or the scoring: it implements ``SiemConnector`` against the
+Elasticsearch search DSL (``_search``). Correlation follows the same principle
+as Splunk: level 1 by marker (the literal run_id in the event), window by time
+and host.
 
-El transporte HTTP es inyectable (``transport(method, path, body) -> dict``) para
-poder probarlo con respuestas simuladas, sin un Elastic en vivo. El transporte
-por defecto usa ``requests`` contra la API REST.
+The HTTP transport is injectable (``transport(method, path, body) -> dict``) so
+it can be tested with simulated responses, without a live Elastic. The default
+transport uses ``requests`` against the REST API.
 """
 from __future__ import annotations
 
@@ -32,15 +33,15 @@ def _iso(dt: datetime) -> str:
 
 def build_telemetry_query(exp: TelemetryExpectation, window: TimeWindow,
                           host: str, marker: str) -> dict:
-    """DSL de Elasticsearch para la telemetria esperada. Correlacion nivel 1:
-    el marcador como termino de texto completo; acotado por host y ventana."""
+    """Elasticsearch DSL for the expected telemetry. Level 1 correlation:
+    the marker as a full-text term; scoped by host and window."""
     must: list[dict] = [
         {"query_string": {"query": f"\"{marker}\""}},
         {"range": {"@timestamp": {"gte": _iso(window.earliest),
                                   "lte": _iso(window.latest)}}},
     ]
     if host:
-        # host.name O host (segun ECS/dataset); multi_match tolera ambos.
+        # host.name OR host (depending on ECS/dataset); multi_match tolerates both.
         must.append({"multi_match": {"query": host,
                                      "fields": ["host.name", "host", "host.hostname"]}})
     if exp.event_id is not None:
@@ -50,8 +51,8 @@ def build_telemetry_query(exp: TelemetryExpectation, window: TimeWindow,
 
 
 def build_alerts_query(window: TimeWindow, host: str, marker: str) -> dict:
-    """DSL para alertas: indice de detecciones de Elastic Security (.alerts-*).
-    Correlaciona por marcador o por host dentro de la ventana."""
+    """DSL for alerts: Elastic Security detections index (.alerts-*).
+    Correlates by marker or by host within the window."""
     return {
         "size": 200,
         "query": {"bool": {"must": [
@@ -116,14 +117,14 @@ class ElasticConnector(SiemConnector):
     def fetch_alerts(self, window: TimeWindow, host: str, marker: str) -> list[DetectionHit]:
         body = build_alerts_query(window, host, marker)
         resp = self._transport("POST", f"/{self.alerts_index}/_search", body)
-        # Dedupe en Python por (regla, host, marcador aproximado): mismo criterio
-        # que el conector de Splunk, para no depender de agregaciones del SIEM.
+        # Dedupe in Python by (rule, host, approximate marker): same criterion
+        # as the Splunk connector, to avoid depending on SIEM aggregations.
         seen: set[tuple] = set()
         out: list[DetectionHit] = []
         for hit in _hits(resp):
             src = hit.get("_source", {})
             rule = (_nested(src, "kibana.alert.rule.name")
-                    or _nested(src, "signal.rule.name") or "regla sin nombre")
+                    or _nested(src, "signal.rule.name") or "unnamed rule")
             sev = (_nested(src, "kibana.alert.severity")
                    or _nested(src, "signal.rule.severity") or "")
             key = (rule, _hit_host(src) or host)
@@ -138,7 +139,7 @@ class ElasticConnector(SiemConnector):
         return out
 
 
-# ---- helpers de parseo de respuestas ES -----------------------------------
+# ---- ES response parsing helpers ------------------------------------------
 
 def _hits(resp: dict) -> list[dict]:
     return (((resp or {}).get("hits", {}) or {}).get("hits", []) or [])

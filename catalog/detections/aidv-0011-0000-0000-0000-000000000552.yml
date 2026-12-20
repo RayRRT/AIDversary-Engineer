@@ -1,12 +1,12 @@
-# Regla SINTETICA de autoria propia (no copiada de fuentes publicas).
-# Casa el cmdline del proceso (hijo directo `cmd /c` o `powershell -Command`,
-# que arrastra el marcador en su ParentCommandLine) con el token de la tecnica.
-# Comportamiento, no wrapper: la leccion del bucle cerrado (marcador=ParentCmdLine).
+# SYNTHETIC self-authored rule (not copied from public sources).
+# Matches the process cmdline (direct child `cmd /c` or `powershell -Command`,
+# which carries the marker in its ParentCommandLine) against the technique token.
+# Behavior, not wrapper: the lesson of the closed loop (marker=ParentCmdLine).
 title: Credentials In Files via Select-String password
 id: aidv-0011-0000-0000-0000-000000000552
 status: experimental
-description: Busqueda de credenciales en ficheros con Select-String (T1552.001).
-author: AIDversary (reuso determinista)
+description: Search for credentials in files with Select-String (T1552.001).
+author: AIDversary (deterministic reuse)
 level: low
 tags:
   - attack.credential-access
@@ -15,10 +15,10 @@ logsource:
   category: process_creation
   product: windows
 detection:
-  # cmdlet en proceso: sin pin de EventID (el token aparece en el
-  # evento marcado de scriptblock, no en creacion de proceso EID 1).
+  # cmdlet in process: no EventID pin (the token appears in the
+  # marked scriptblock event, not in process creation EID 1).
   selection:
     CommandLine|contains: 'Select-String'
   condition: selection
 falsepositives:
-  - Actividad administrativa legitima
+  - Legitimate administrative activity

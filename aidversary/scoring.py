@@ -1,15 +1,15 @@
-"""Puntuacion: rubrica fija que convierte observaciones en un resultado.
+"""Scoring: a fixed rubric that turns observations into a result.
 
-Una rubrica versionada (para poder recalcular el historico) toma lo que vio el
-SIEM y decide un resultado de la escala. La nota tiene que ser comparable entre
-semanas, asi que esto es 100% determinista.
+A versioned rubric (so the history can be recomputed) takes what the SIEM saw
+and decides a result on the scale. The score has to be comparable across weeks,
+so this is 100% deterministic.
 
-Entradas (ya recogidas por el conector, no por IA):
-  - blocked: el control impidio la ejecucion (p.ej. exit code de bloqueo / EDR).
-  - telemetry_events: eventos de telemetria esperada encontrados.
-  - alerts: alertas/notables en la ventana del run.
-  - rule_matches_on_test: una regla conocida coincide al probarla (sin alertar).
-  - execution_error / siem_error: fallos que impiden medir.
+Inputs (already gathered by the connector, not by AI):
+  - blocked: the control blocked execution (e.g. a blocking exit code / EDR).
+  - telemetry_events: expected telemetry events found.
+  - alerts: alerts/notables in the run window.
+  - rule_matches_on_test: a known rule matches when tested (without alerting).
+  - execution_error / siem_error: failures that make measurement impossible.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from .models import DetectionHit, Result
 
 RUBRIC_VERSION = "1.0.0"
 
-# Escala de mejor a peor (para comparar y para informes).
+# Scale from best to worst (for comparison and reports).
 SCALE = [
     Result.BLOCKED,
     Result.ALERTED,
@@ -38,10 +38,10 @@ class ScoringInput:
     rule_matches_on_test: int
     execution_error: bool = False
     siem_error: bool = False
-    run_start: datetime | None = None   # reloj del host, para tiempo hasta deteccion
-    # Reglas "de metodo": detectan el MECANISMO de entrega (p. ej. PowerShell
-    # codificado), no la tecnica. Si solo salta una de estas, la tecnica NO esta
-    # cubierta y no debe puntuar como 'alertado'. Vacio => comportamiento previo.
+    run_start: datetime | None = None   # host clock, for time-to-detection
+    # "Method" rules: they detect the delivery MECHANISM (e.g. encoded
+    # PowerShell), not the technique. If only one of these fires, the technique is
+    # NOT covered and must not score as 'alertado'. Empty => previous behavior.
     method_rule_names: frozenset[str] = frozenset()
 
 
@@ -54,56 +54,56 @@ class ScoringOutput:
 
 
 def score(inp: ScoringInput) -> ScoringOutput:
-    """Aplica la rubrica. El orden de las comprobaciones es la prioridad de la
-    escala: se devuelve el mejor resultado aplicable."""
+    """Apply the rubric. The order of the checks is the scale's priority: the
+    best applicable result is returned."""
 
-    # Casos que no se pueden medir: no cuentan como fallo en cobertura.
+    # Cases that cannot be measured: they do not count as a coverage failure.
     if inp.execution_error:
         return ScoringOutput(Result.ERROR, None, RUBRIC_VERSION,
-                             "fallo de ejecucion del procedimiento")
+                             "procedure execution failure")
     if inp.siem_error:
         return ScoringOutput(Result.NOT_MEASURED, None, RUBRIC_VERSION,
-                             "el SIEM no pudo responder a la consulta")
+                             "the SIEM could not answer the query")
 
-    # Bloqueado: el control impidio la ejecucion.
+    # Blocked: the control blocked execution.
     if inp.blocked:
         return ScoringOutput(Result.BLOCKED, None, RUBRIC_VERSION,
-                             "un control (EDR/AppLocker) impidio la ejecucion")
+                             "a control (EDR/AppLocker) blocked execution")
 
-    # Separar alertas de COMPORTAMIENTO (especificas de la tecnica) de las de
-    # METODO (mecanismo de entrega). Solo las de comportamiento cubren la tecnica.
+    # Separate BEHAVIOR alerts (technique-specific) from METHOD alerts (delivery
+    # mechanism). Only behavior alerts cover the technique.
     behavior_alerts = [a for a in inp.alerts
                        if a.rule not in inp.method_rule_names]
     method_only = bool(inp.alerts) and not behavior_alerts
 
-    # Alertado: hay una alerta de COMPORTAMIENTO en la ventana del run.
+    # Alerted: there is a BEHAVIOR alert in the run window.
     if behavior_alerts:
         ttd = _time_to_detection(inp, behavior_alerts)
         rules = ", ".join(sorted({a.rule for a in behavior_alerts if a.rule}))
         return ScoringOutput(Result.ALERTED, ttd, RUBRIC_VERSION,
-                             f"alerta(s) de comportamiento en la ventana: {rules or 'sin nombre'}")
+                             f"behavior alert(s) in the window: {rules or 'unnamed'}")
 
-    # Detectado: una regla conocida coincide al probarla, pero no genero alerta.
+    # Detected: a known rule matches when tested, but it did not generate an alert.
     if inp.rule_matches_on_test > 0:
         return ScoringOutput(Result.DETECTED, None, RUBRIC_VERSION,
-                             "una regla coincide al probarla pero no alerto "
-                             "(desactivada, programacion o umbral)")
+                             "a rule matches when tested but did not alert "
+                             "(disabled, scheduling or threshold)")
 
-    # Registrado: llego la telemetria esperada pero ninguna regla de comportamiento
-    # la cubre. Si salto SOLO una regla de metodo, se dice explicitamente: la
-    # tecnica sigue sin cubrir aunque el SIEM haya 'ruido' por el mecanismo.
+    # Logged: the expected telemetry arrived but no behavior rule covers it. If
+    # ONLY a method rule fired, say so explicitly: the technique is still
+    # uncovered even though the SIEM has 'noise' from the mechanism.
     if inp.telemetry_event_count > 0 or method_only:
         if method_only:
             rules = ", ".join(sorted({a.rule for a in inp.alerts if a.rule}))
             return ScoringOutput(Result.LOGGED, None, RUBRIC_VERSION,
-                                 f"solo alerto una regla de metodo ({rules}); la "
-                                 f"tecnica en si no esta cubierta")
+                                 f"only a method rule alerted ({rules}); the "
+                                 f"technique itself is not covered")
         return ScoringOutput(Result.LOGGED, None, RUBRIC_VERSION,
-                             "llego la telemetria esperada; ninguna regla la cubre")
+                             "the expected telemetry arrived; no rule covers it")
 
-    # No registrado: no llego la telemetria esperada.
+    # Not logged: the expected telemetry did not arrive.
     return ScoringOutput(Result.NOT_LOGGED, None, RUBRIC_VERSION,
-                         "no llego la telemetria esperada")
+                         "the expected telemetry did not arrive")
 
 
 def _time_to_detection(inp: ScoringInput, alerts: list[DetectionHit] | None = None) -> float | None:
@@ -119,5 +119,5 @@ def _time_to_detection(inp: ScoringInput, alerts: list[DetectionHit] | None = No
 
 
 def counts_for_coverage(result: Result) -> bool:
-    """True si el resultado cuenta para cobertura (no 'error' ni 'no medido')."""
+    """True if the result counts toward coverage (not 'error' or 'not measured')."""
     return result not in (Result.ERROR, Result.NOT_MEASURED)

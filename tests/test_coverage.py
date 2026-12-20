@@ -1,4 +1,4 @@
-"""Cobertura con caducidad: lo fresco cubre, lo viejo caduca."""
+"""Coverage with expiry: fresh covers, old expires."""
 from datetime import datetime, timedelta, timezone
 
 from aidversary.coverage import DEFAULT_TTL_DAYS, build_report
@@ -28,7 +28,7 @@ def test_old_good_result_expires():
     assert rep.covered == 0
     assert rep.expired == 1
     assert rep.cells[0].status == "expirado"
-    # Caducado => aparece en lo pendiente de re-probar.
+    # Expired => shows up in what is pending re-testing.
     assert rep.stale_cells()[0].technique_id == "T1059.001"
 
 
@@ -42,11 +42,11 @@ def test_logged_is_a_real_gap_not_expiry():
 def test_coverage_ratio_ignores_unmeasured():
     rows = [
         _row("T1059.001", "h1", "alertado", 1),
-        _row("T1018", "h1", "no_medido", 1),       # no cuenta
+        _row("T1018", "h1", "no_medido", 1),       # does not count
         _row("T1087.002", "h1", "registrado", 1),  # gap
     ]
     rep = build_report(rows, exercise="e", ttl_days=14, now=NOW)
-    # 1 cubierta de 2 medidas (la no_medido no entra en el denominador).
+    # 1 covered out of 2 measured (the no_medido one is not in the denominator).
     assert abs(rep.coverage_ratio - 0.5) < 1e-9
 
 

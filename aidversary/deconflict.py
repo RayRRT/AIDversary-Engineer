@@ -1,14 +1,14 @@
-"""Deconfliccion determinista (fase 4).
+"""Deterministic deconfliction (phase 4).
 
-Cuando varios runners/campanas pueden actuar a la vez, hay que evitar pisarse:
-no lanzar dos procedimientos en el MISMO host simultaneamente (la telemetria se
-mezclaria y el marcador perderia fiabilidad) ni repetir una tecnica que ya esta
-en vuelo. Esto no es criterio de un modelo: es una regla fija, reproducible.
+When several runners/campaigns may act at once, we must avoid stepping on each
+other: do not launch two procedures on the SAME host simultaneously (the
+telemetry would mix and the marker would lose reliability) nor repeat a
+technique already in flight. This is not a model's judgment: it is a fixed,
+reproducible rule.
 
-``Deconflictor`` lleva el registro de lo que esta en vuelo y admite candidatos
-respetando las reglas, en orden estable. La seleccion de QUE hacer la sigue
-haciendo el planificador; aqui solo se decide QUE puede empezar AHORA sin
-colision.
+``Deconflictor`` keeps the record of what is in flight and admits candidates
+respecting the rules, in a stable order. Selecting WHAT to do is still done by
+the planner; here we only decide WHAT can start NOW without a collision.
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class Action:
-    """Una accion candidata: un procedimiento sobre un host."""
+    """A candidate action: a procedure on a host."""
 
     procedure_ref: str
     technique_id: str
@@ -27,10 +27,10 @@ class Action:
 def select_admissible(
     candidates: list[Action], in_flight: set[Action],
 ) -> list[Action]:
-    """Funcion pura: de ``candidates``, los que pueden empezar dado lo que ya
-    esta en vuelo. Reglas: un host ocupado no admite otra accion; una tecnica en
-    vuelo no se repite. Dentro de una misma tanda tampoco se admiten dos del
-    mismo host o tecnica (se toma el primero en orden estable)."""
+    """Pure function: from ``candidates``, the ones that can start given what is
+    already in flight. Rules: a busy host admits no other action; a technique in
+    flight is not repeated. Within a single batch, two of the same host or
+    technique are not admitted either (the first in stable order is taken)."""
     busy_hosts = {a.host for a in in_flight}
     busy_techs = {a.technique_id for a in in_flight}
     admitted: list[Action] = []
@@ -46,7 +46,7 @@ def select_admissible(
 
 
 class Deconflictor:
-    """Registro con estado de acciones en vuelo."""
+    """Stateful record of actions in flight."""
 
     def __init__(self) -> None:
         self._in_flight: set[Action] = set()
@@ -56,13 +56,13 @@ class Deconflictor:
         return set(self._in_flight)
 
     def admit(self, candidates: list[Action]) -> list[Action]:
-        """Admite y marca como en vuelo los candidatos que no colisionan."""
+        """Admit and mark as in flight the candidates that do not collide."""
         ok = select_admissible(candidates, self._in_flight)
         self._in_flight.update(ok)
         return ok
 
     def start(self, action: Action) -> bool:
-        """Arranca una accion si no colisiona. True si se admitio."""
+        """Start an action if it does not collide. True if it was admitted."""
         if select_admissible([action], self._in_flight):
             self._in_flight.add(action)
             return True

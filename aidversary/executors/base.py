@@ -1,13 +1,13 @@
-"""Interfaz del ejecutor.
+"""Executor interface.
 
-La ejecucion es enteramente determinista y no hay IA en esta capa. El ejecutor
-lanza el procedimiento y su limpieza en el host y registra la evidencia:
-run_id, comando exacto, usuario, PID, codigo de salida, hash de la salida y
-marcas de tiempo del propio host.
+Execution is entirely deterministic and there is no AI in this layer. The
+executor launches the procedure and its cleanup on the host and records the
+evidence: run_id, exact command, user, PID, exit code, hash of the output and
+timestamps from the host itself.
 
-Siempre que el procedimiento lo admita se inyecta el ``run_id`` como marcador
-(un argumento inocuo, nombre de fichero o variable de entorno) para buscarlo
-literalmente en el SIEM.
+Whenever the procedure allows it, the ``run_id`` is injected as a marker
+(an innocuous argument, file name or environment variable) so it can be
+searched for literally in the SIEM.
 """
 from __future__ import annotations
 
@@ -21,17 +21,17 @@ from ..models import Procedure
 @dataclass
 class ExecResult:
     run_id: str
-    command: str              # comando efectivo, ya con marcador y parametros
+    command: str              # effective command, already with marker and parameters
     user: str
     pid: int | None
     exit_code: int
     stdout: str
     stdout_hash: str
-    started_at: datetime      # reloj del host
-    ended_at: datetime        # reloj del host
+    started_at: datetime      # host clock
+    ended_at: datetime        # host clock
     clock_offset_seconds: float = 0.0
-    blocked: bool = False     # un control impidio la ejecucion (EDR/AppLocker)
-    error: str = ""           # vacio si todo fue bien
+    blocked: bool = False     # a control blocked execution (EDR/AppLocker)
+    error: str = ""           # empty if all went well
 
     @property
     def failed(self) -> bool:
@@ -44,11 +44,11 @@ def render_command(
     params: dict[str, str] | None = None,
     script: str | None = None,
 ) -> str:
-    """Sustituye {marker} y los {parametros} en un script del procedimiento.
+    """Substitute {marker} and the {parameters} in a procedure script.
 
-    Por defecto renderiza ``proc.command``; con ``script`` se puede renderizar
-    otro texto del mismo procedimiento (p. ej. ``proc.cleanup``) con las mismas
-    sustituciones.
+    By default it renders ``proc.command``; with ``script`` you can render
+    another text from the same procedure (e.g. ``proc.cleanup``) with the same
+    substitutions.
     """
     values = dict(proc.parameters)
     if params:
@@ -61,14 +61,14 @@ def render_command(
 
 
 class Executor(ABC):
-    """Contrato comun de los tres caminos (sin agente, ejecutor propio, nube)."""
+    """Common contract for the three paths (agentless, own executor, cloud)."""
 
     name: str = "base"
 
     @abstractmethod
     def run(self, proc: Procedure, host: str, marker: str, user: str) -> ExecResult:
-        """Ejecuta el procedimiento en el host y devuelve la evidencia."""
+        """Run the procedure on the host and return the evidence."""
 
     @abstractmethod
     def cleanup(self, proc: Procedure, host: str, marker: str, user: str) -> ExecResult:
-        """Ejecuta el paso de limpieza. Si falla, el host queda 'sucio'."""
+        """Run the cleanup step. If it fails, the host is left 'dirty'."""

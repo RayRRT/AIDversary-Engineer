@@ -1,12 +1,12 @@
-"""Planificador determinista por estado.
+"""Deterministic state-based planner.
 
-El encadenado se apoya en un modelo de estados (planificacion clasica / grafos
-de ataque). El estado del ejercicio es el conjunto de hechos logrados. Un hecho
-solo se anade con evidencia determinista, nunca porque un agente lo afirme.
+Chaining relies on a state model (classical planning / attack graphs). The
+exercise state is the set of achieved facts. A fact is only added with
+deterministic evidence, never because an agent claims it.
 
-El planificador solo ofrece los procedimientos del catalogo del ejercicio cuyas
-precondiciones se cumplen y que el alcance permite. Si un paso falla, el estado
-no cambia. En fase 1 no hay IA: elige con una formula fija de prioridad.
+The planner only offers procedures from the exercise catalog whose
+preconditions are met and that the scope allows. If a step fails, the state does
+not change. In phase 1 there is no AI: it chooses with a fixed priority formula.
 """
 from __future__ import annotations
 
@@ -19,15 +19,15 @@ from .scope import Scope
 
 @dataclass
 class PlannerState:
-    """Conjunto de hechos logrados mas contabilidad de lo ya ejecutado."""
+    """Set of achieved facts plus bookkeeping of what has already run."""
 
     facts: set[Fact] = field(default_factory=set)
-    executed: set[str] = field(default_factory=set)   # refs de procedimiento ya corridos con exito
-    failed: dict[str, int] = field(default_factory=dict)  # ref -> nº de fallos
+    executed: set[str] = field(default_factory=set)   # refs of procedures already run successfully
+    failed: dict[str, int] = field(default_factory=dict)  # ref -> number of failures
 
     @classmethod
     def from_scope(cls, scope: Scope) -> "PlannerState":
-        # Brecha asumida: el ingeniero puede sembrar hechos iniciales en el alcance.
+        # Assumed breach: the engineer may seed initial facts in the scope.
         return cls(facts=set(scope.seeded_facts))
 
     def frozen(self) -> frozenset[Fact]:
@@ -37,30 +37,30 @@ class PlannerState:
         return all(f in self.facts for f in proc.requires)
 
     def record_success(self, proc: Procedure) -> list[Fact]:
-        """Anade los efectos del procedimiento al estado. Devuelve los hechos
-        nuevos (los que no estaban ya)."""
+        """Add the procedure's effects to the state. Returns the new facts
+        (the ones that were not already present)."""
         new = [f for f in proc.provides if f not in self.facts]
         self.facts.update(proc.provides)
         self.executed.add(proc.ref)
         return new
 
     def record_failure(self, proc: Procedure) -> None:
-        # El estado no cambia; solo se contabiliza para no reintentar sin fin.
+        # The state does not change; only counted so we do not retry endlessly.
         self.failed[proc.ref] = self.failed.get(proc.ref, 0) + 1
 
 
 def _priority(proc: Procedure, state: PlannerState) -> tuple:
-    """Formula de prioridad de fase 1 (determinista, sin IA).
+    """Phase 1 priority formula (deterministic, no AI).
 
-    Orden: primero por fase/tactica (menor indice de tactica antes), luego por
-    riesgo ascendente (lo benigno primero), luego por id para desempatar de
-    forma estable. Reproducible: mismas entradas, mismo orden.
+    Order: first by phase/tactic (lower tactic index first), then by ascending
+    risk (benign first), then by id for a stable tie-break. Reproducible: same
+    inputs, same order.
     """
     tactic_rank = _TACTIC_ORDER.get(proc.tactics[0] if proc.tactics else "", 99)
     return (tactic_rank, int(proc.risk), proc.id)
 
 
-# Orden de tacticas de ATT&CK para la secuencia del bucle en fase 1.
+# ATT&CK tactic order for the loop sequence in phase 1.
 _TACTIC_ORDER = {
     "reconnaissance": 0,
     "resource-development": 1,
@@ -80,12 +80,12 @@ _TACTIC_ORDER = {
 
 
 class Planner:
-    """Ofrece y selecciona procedimientos dentro de la 'caja' del ejercicio."""
+    """Offers and selects procedures within the exercise 'box'."""
 
     def __init__(self, catalog: Iterable[Procedure], scope: Scope, *, max_retries: int = 1) -> None:
         self.scope = scope
         self.max_retries = max_retries
-        # La 'caja': solo procedimientos que el alcance permite por tecnica y por id.
+        # The 'box': only procedures the scope allows by technique and by id.
         self.catalog: list[Procedure] = [
             p
             for p in catalog
@@ -93,9 +93,9 @@ class Planner:
         ]
 
     def available(self, state: PlannerState) -> list[Procedure]:
-        """Procedimientos ejecutables ahora: precondiciones cumplidas, no
-        ejecutados ya con exito, sin agotar reintentos, y riesgo dentro del
-        alcance. Una escalada sin acceso previo no aparece."""
+        """Procedures runnable now: preconditions met, not already run
+        successfully, retries not exhausted, and risk within scope. An
+        escalation without prior access does not appear."""
         options = []
         for proc in self.catalog:
             if proc.ref in state.executed:
@@ -110,6 +110,6 @@ class Planner:
         return sorted(options, key=lambda p: _priority(p, state))
 
     def select_next(self, state: PlannerState) -> Procedure | None:
-        """Elige el siguiente procedimiento, o None si no queda nada ejecutable."""
+        """Choose the next procedure, or None if nothing runnable remains."""
         options = self.available(state)
         return options[0] if options else None

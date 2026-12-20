@@ -1,4 +1,4 @@
-"""Fase 5: relay de ejecucion, conector Elastic y multi-tenant."""
+"""Phase 5: execution relay, Elastic connector and multi-tenant."""
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,7 +25,7 @@ def _proc(cmd='Write-Output "aidversary-run:{marker}"', cleanup=""):
         command=cmd, cleanup=cleanup, risk=RiskLevel.R1)
 
 
-# ---- relay: protocolo -----------------------------------------------------
+# ---- relay: protocol ------------------------------------------------------
 
 def test_encode_request_renders_marker():
     from aidversary.executors.base import render_command
@@ -53,20 +53,20 @@ def test_relay_executor_with_fake_transport():
     ex = RelayExecutor(transport=transport)
     er = ex.run(_proc(), "evildev", "MK999", "jdoe")
     assert er.exit_code == 0
-    assert seen["command"].count("MK999") >= 1     # marcador renderizado
+    assert seen["command"].count("MK999") >= 1     # marker rendered
     assert "ok MK999" in er.stdout
 
 
 def test_relay_executor_handles_transport_failure():
     def boom(req):
-        raise RuntimeError("relay caido")
+        raise RuntimeError("relay down")
     er = RelayExecutor(transport=boom).run(_proc(), "h", "MK", "u")
     assert er.failed and "relay" in er.error
 
 
 def test_relay_end_to_end_via_python_reference():
-    # Integracion real: lanza el relay de referencia como subproceso y ejecuta un
-    # comando BENIGNO (echo del marcador). Prueba el camino subprocess completo.
+    # Real integration: launches the reference relay as a subprocess and runs a
+    # BENIGN command (echo of the marker). Exercises the full subprocess path.
     transport = SubprocessRelayTransport(
         command=[sys.executable, "-m", "aidversary.executors.relay_reference"])
     proc = _proc(cmd='echo aidversary-run:{marker}')
@@ -86,10 +86,10 @@ def _rust_relay_binary() -> Path | None:
 
 
 @pytest.mark.skipif(_rust_relay_binary() is None,
-                    reason="relay Rust no compilado (cargo build --release en rust/aidv-relay)")
+                    reason="Rust relay not compiled (cargo build --release in rust/aidv-relay)")
 def test_relay_cross_language_with_rust_binary():
-    # El MISMO RelayExecutor de Python conduce el relay compilado en Rust: prueba
-    # que ambos hablan el mismo protocolo (benigno: echo del marcador).
+    # The SAME Python RelayExecutor drives the relay compiled in Rust: it proves
+    # that both speak the same protocol (benign: echo of the marker).
     transport = SubprocessRelayTransport(command=[str(_rust_relay_binary())])
     er = RelayExecutor(transport=transport).run(
         _proc(cmd="echo aidversary-run:{marker}"), "localhost", "MKRUST", "me")
@@ -127,7 +127,7 @@ def test_elastic_fetch_alerts_dedupes():
                                   {"_id": "a2", "_source": src}]}}
     conn = ElasticConnector(transport=transport)
     hits = conn.fetch_alerts(TimeWindow(T0, T0), "evildev", "MK")
-    assert len(hits) == 1                      # deduplicado por (regla, host)
+    assert len(hits) == 1                      # deduplicated by (rule, host)
     assert hits[0].rule == "Kerberoast" and hits[0].severity == "high"
 
 
@@ -156,7 +156,7 @@ def test_store_namespaces_by_tenant(tmp_path):
 
 
 def test_store_migration_adds_tenant_column(tmp_path):
-    # Simula una BD vieja sin la columna 'tenant' y comprueba que migra.
+    # Simulates an old DB without the 'tenant' column and checks that it migrates.
     import sqlite3
     p = tmp_path / "old.sqlite"
     c = sqlite3.connect(p)
@@ -168,6 +168,6 @@ def test_store_migration_adds_tenant_column(tmp_path):
         "exit_code INTEGER, stdout_hash TEXT, pid INTEGER, status TEXT NOT NULL);")
     c.commit(); c.close()
     from aidversary.store import Store
-    st = Store(p)   # debe migrar sin error
+    st = Store(p)   # must migrate without error
     cols = {r["name"] for r in st._conn.execute("PRAGMA table_info(runs)")}
     assert "tenant" in cols

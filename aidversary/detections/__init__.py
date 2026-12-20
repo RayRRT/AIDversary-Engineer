@@ -1,23 +1,23 @@
-"""Reutilizacion de deteccion publica (Sigma / ESCU) de forma determinista.
+"""Deterministic reuse of public detection content (Sigma / ESCU).
 
-La arquitectura ya preveia que las expectativas se escriben en Sigma. Este
-paquete cierra el circulo: importa reglas publicas (formato Sigma), las mapea a
-las tecnicas de nuestro catalogo y las convierte a SPL *apto para el despliegue
-real*, no a la SPL ideal basada en campos.
+The architecture already anticipated that expectations are written in Sigma.
+This package closes the loop: it imports public rules (Sigma format), maps them
+to the techniques in our catalog and converts them to SPL *fit for the real
+deployment*, not to the ideal field-based SPL.
 
-Por que importa el perfil de campos
-------------------------------------
-En el lab, Sysmon se indexa como ``XmlWinEventLog`` generico (sin la TA de
-Sysmon), asi que NO existen extracciones de campo (``Image``, ``CommandLine``,
-...). Una regla Sigma publica esta escrita contra esos campos; convertida tal
-cual con un backend Splunk estandar, no casaria nada. Por eso el conversor
-aplica un PERFIL: ``rawtext`` degrada cada selector de campo a un termino de
-texto pleno (lo que si casa aqui); ``cim`` emite SPL basada en campos para el
-dia que exista la TA/CIM. El perfil es el seam hacia pySigma.
+Why the field profile matters
+------------------------------
+In the lab, Sysmon is indexed as a generic ``XmlWinEventLog`` (without the
+Sysmon TA), so there are NO field extractions (``Image``, ``CommandLine``,
+...). A public Sigma rule is written against those fields; converted as-is with
+a standard Splunk backend, it would match nothing. That is why the converter
+applies a PROFILE: ``rawtext`` degrades each field selector to a full-text term
+(what actually matches here); ``cim`` emits field-based SPL for the day the
+TA/CIM exists. The profile is the seam toward pySigma.
 
-Nada de esto usa IA: es traduccion deterministica y reproducible. El LLM, si se
-enchufa algun dia, solo reafinaria una regla al nombre de campo real; no es
-necesario para el camino principal.
+None of this uses AI: it is deterministic, reproducible translation. The LLM,
+if ever plugged in, would only refine a rule to the real field name; it is not
+necessary for the main path.
 """
 from __future__ import annotations
 

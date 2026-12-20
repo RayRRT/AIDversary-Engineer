@@ -1,12 +1,12 @@
-# Regla SINTETICA de autoria propia (no copiada de fuentes publicas).
-# Casa el cmdline del proceso (hijo directo `cmd /c` o `powershell -Command`,
-# que arrastra el marcador en su ParentCommandLine) con el token de la tecnica.
-# Comportamiento, no wrapper: la leccion del bucle cerrado (marcador=ParentCmdLine).
+# SYNTHETIC self-authored rule (not copied from public sources).
+# Matches the process cmdline (direct child `cmd /c` or `powershell -Command`,
+# which carries the marker in its ParentCommandLine) against the technique token.
+# Behavior, not wrapper: the lesson of the closed loop (marker=ParentCmdLine).
 title: System Owner/User Discovery via whoami
 id: aidv-0004-0000-0000-0000-000000000033
 status: experimental
-description: Descubrimiento de usuario con whoami (T1033).
-author: AIDversary (reuso determinista)
+description: User discovery with whoami (T1033).
+author: AIDversary (deterministic reuse)
 level: low
 tags:
   - attack.discovery
@@ -20,4 +20,4 @@ detection:
     CommandLine|contains: 'whoami'
   condition: selection
 falsepositives:
-  - Actividad administrativa legitima
+  - Legitimate administrative activity

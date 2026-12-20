@@ -1,9 +1,9 @@
-# Ejemplo SINTETICO de autoria propia (no copiado de fuentes publicas).
+# SYNTHETIC self-authored example (not copied from public sources).
 title: Network Configuration Discovery
 id: aidv-0001-0000-0000-0000-000000000002
 status: experimental
-description: Descubrimiento de configuracion de red (ipconfig / nltest) (T1016).
-author: AIDversary (ejemplo)
+description: Network configuration discovery (ipconfig / nltest) (T1016).
+author: AIDversary (example)
 level: low
 tags:
   - attack.discovery
@@ -20,4 +20,4 @@ detection:
       - 'nltest /domain_trusts'
   condition: selection_img and selection_tool
 falsepositives:
-  - Diagnostico de red legitimo
+  - Legitimate network diagnostics

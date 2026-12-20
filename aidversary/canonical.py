@@ -1,5 +1,5 @@
-"""Serializacion canonica y hashing. Base de la firma del alcance y de la
-traza encadenada por hash. Determinista: mismas entradas, mismo hash.
+"""Canonical serialization and hashing. The basis for the scope signature and
+the hash-chained trace. Deterministic: same inputs, same hash.
 """
 from __future__ import annotations
 
@@ -10,10 +10,10 @@ from typing import Any
 
 
 def canonical_json(obj: Any) -> str:
-    """JSON canonico: claves ordenadas, sin espacios variables, UTF-8.
+    """Canonical JSON: sorted keys, no variable spacing, UTF-8.
 
-    Dos objetos equivalentes producen exactamente la misma cadena, para que su
-    hash sea estable entre maquinas y ejecuciones.
+    Two equivalent objects produce exactly the same string, so their hash is
+    stable across machines and runs.
     """
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
@@ -25,13 +25,13 @@ def sha256_hex(data: str | bytes) -> str:
 
 
 def hash_object(obj: Any) -> str:
-    """Hash estable de un objeto serializable."""
+    """Stable hash of a serializable object."""
     return sha256_hex(canonical_json(obj))
 
 
 def hmac_sign(key: str, payload: str) -> str:
-    """Firma HMAC-SHA256 en hex. En produccion la clave viene de un gestor de
-    secretos; en fase 1 de una variable de entorno."""
+    """HMAC-SHA256 signature in hex. In production the key comes from a secrets
+    manager; in phase 1 from an environment variable."""
     return hmac.new(key.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256).hexdigest()
 
 

@@ -1,8 +1,8 @@
-"""Agente SOC determinista (fase 4).
+"""Deterministic SOC agent (phase 4).
 
-Toma los incidentes correlacionados y produce un triaje: que incidentes pasaron
-desapercibidos (ninguna tecnica alerto), cuales se detectaron y con que latencia,
-y una priorizacion. Determinista; mismo seam ``Agent`` que los demas.
+Takes the correlated incidents and produces a triage: which incidents went
+unnoticed (no technique alerted), which were detected and with what latency,
+and a prioritization. Deterministic; same ``Agent`` seam as the others.
 """
 from __future__ import annotations
 
@@ -17,39 +17,39 @@ class DeterministicSOCAgent(Agent):
     def propose(self, incidents: list[Incident]) -> list[AgentProposal]:
         return [AgentProposal(
             kind="soc_summary",
-            title="Triaje SOC de incidentes correlacionados",
+            title="SOC triage of correlated incidents",
             body=self.triage(incidents),
-            rationale="Correlacion determinista por host y ventana temporal.",
+            rationale="Deterministic correlation by host and time window.",
         )]
 
     def triage(self, incidents: list[Incident]) -> str:
         silent = [i for i in incidents if not i.alerted]
         detected = [i for i in incidents if i.alerted]
         lines = [
-            "# Triaje SOC",
+            "# SOC triage",
             "",
-            f"- Incidentes: {len(incidents)}",
-            f"- Detectados (alguna alerta): {len(detected)}",
-            f"- **Silenciosos (ninguna alerta): {len(silent)}**",
+            f"- Incidents: {len(incidents)}",
+            f"- Detected (some alert): {len(detected)}",
+            f"- **Silent (no alert): {len(silent)}**",
             "",
         ]
         if silent:
-            lines += ["## Incidentes silenciosos (prioridad alta)", ""]
+            lines += ["## Silent incidents (high priority)", ""]
             for inc in sorted(silent, key=lambda i: (-i.event_count, i.incident_id)):
                 chain = " -> ".join(inc.techniques)
-                lines.append(f"- {inc.incident_id} en {inc.host}: {chain} "
-                             f"({inc.event_count} acciones, 0 alertas)")
+                lines.append(f"- {inc.incident_id} on {inc.host}: {chain} "
+                             f"({inc.event_count} actions, 0 alerts)")
             lines.append("")
         if detected:
-            lines += ["## Incidentes detectados", ""]
+            lines += ["## Detected incidents", ""]
             for inc in sorted(detected, key=lambda i: i.incident_id):
                 ttd = (f"{inc.first_ttd_seconds:.0f}s"
                        if inc.first_ttd_seconds is not None else "-")
                 undet = len(inc.undetected_techniques)
                 lines.append(
-                    f"- {inc.incident_id} en {inc.host}: severidad "
-                    f"{inc.severity or '?'}, primera deteccion {ttd}, "
-                    f"{undet} tecnicas de la cadena sin alertar "
-                    f"({', '.join(inc.rules) or 'sin regla nombrada'})")
+                    f"- {inc.incident_id} on {inc.host}: severity "
+                    f"{inc.severity or '?'}, first detection {ttd}, "
+                    f"{undet} chain techniques not alerted "
+                    f"({', '.join(inc.rules) or 'no named rule'})")
             lines.append("")
         return "\n".join(lines)

@@ -1,14 +1,14 @@
-"""Ejecutor simulado para desarrollo y pruebas sin laboratorio.
+"""Simulated executor for development and testing without a lab.
 
-La propuesta lo dice explicito: "Desde aqui se puede escribir el codigo y
-probarlo contra un Splunk simulado". Este ejecutor no toca ningun host: produce
-resultados deterministas y, segun un perfil de desenlace por procedimiento,
-"emite" la telemetria y las alertas correspondientes a un SIEM simulado. Asi el
-bucle completo (ejecutar -> medir -> puntuar) se recorre de punta a punta y de
-forma reproducible.
+The proposal states it explicitly: "From here you can write the code and
+test it against a simulated Splunk". This executor touches no host: it produces
+deterministic results and, according to a per-procedure outcome profile,
+"emits" the corresponding telemetry and alerts to a simulated SIEM. This way the
+full loop (run -> measure -> score) is traversed end to end and
+reproducibly.
 
-El perfil de desenlace por defecto esta pensado para que la demo muestre toda la
-escala de la rubrica con las cinco tecnicas de fase 1.
+The default outcome profile is designed so the demo shows the whole
+range of the rubric with the five phase 1 techniques.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from .base import ExecResult, Executor, render_command
 
 
 class EventSink(Protocol):
-    """Lo que el ejecutor simulado necesita del SIEM simulado para 'emitir'."""
+    """What the simulated executor needs from the simulated SIEM to 'emit'."""
 
     def emit_telemetry(self, host: str, marker: str, logsource: str,
                        event_id: int | None, fields: dict, event_time: datetime) -> str: ...
@@ -30,20 +30,20 @@ class EventSink(Protocol):
                   event_time: datetime, alert_time: datetime) -> None: ...
 
 
-# Desenlace por tecnica: (se_ejecuta_ok, llega_telemetria, salta_alerta, bloqueado).
-# Pensado para que la demo recorra toda la escala de resultados.
+# Outcome per technique: (runs_ok, telemetry_arrives, alert_fires, blocked).
+# Designed so the demo traverses the whole range of results.
 _DEFAULT_OUTCOMES: dict[str, dict] = {
-    # PowerShell benigno: se registra y ademas tiene regla que alerta.
+    # Benign PowerShell: it is logged and also has a rule that alerts.
     "T1059.001": {"telemetry": True, "alert": True, "blocked": False,
                   "rule": "Suspicious PowerShell Download Cradle", "severity": "medium",
                   "detect_delay_s": 45},
-    # Enumeracion de cuentas de dominio: se registra, pero nadie alerta.
+    # Domain account enumeration: logged, but nobody alerts.
     "T1087.002": {"telemetry": True, "alert": False, "blocked": False},
-    # Enumeracion de grupos de dominio: se registra, pero nadie alerta.
+    # Domain group enumeration: logged, but nobody alerts.
     "T1069.002": {"telemetry": True, "alert": False, "blocked": False},
-    # Descubrimiento de sistemas remotos: NO se registra (punto ciego).
+    # Remote system discovery: NOT logged (blind spot).
     "T1018": {"telemetry": False, "alert": False, "blocked": False},
-    # Kerberoasting: se registra (EID 4769) y salta una alerta.
+    # Kerberoasting: logged (EID 4769) and an alert fires.
     "T1558.003": {"telemetry": True, "alert": True, "blocked": False,
                   "rule": "Kerberoasting - Anomalous TGS Requests", "severity": "high",
                   "detect_delay_s": 120},
@@ -65,10 +65,10 @@ class SimulatedExecutor(Executor):
     def run(self, proc: Procedure, host: str, marker: str, user: str) -> ExecResult:
         outcome = self._outcome(proc)
         cmd = render_command(proc, marker)
-        # Reloj del host = reloj del orquestador menos el desfase simulado.
+        # Host clock = orchestrator clock minus the simulated offset.
         now = datetime.now(timezone.utc)
         started = now - timedelta(seconds=self.clock_offset_seconds)
-        stdout = f"[sim] {proc.technique_id} ejecutado en {host} con marcador {marker}\n"
+        stdout = f"[sim] {proc.technique_id} executed on {host} with marker {marker}\n"
         ended = started + timedelta(milliseconds=250)
 
         if outcome.get("blocked"):
@@ -79,7 +79,7 @@ class SimulatedExecutor(Executor):
                 clock_offset_seconds=self.clock_offset_seconds, blocked=True,
             )
 
-        # Emitir telemetria esperada si corresponde.
+        # Emit expected telemetry if applicable.
         if outcome.get("telemetry", True):
             for exp in proc.telemetry or ():
                 self.sink.emit_telemetry(
@@ -89,11 +89,11 @@ class SimulatedExecutor(Executor):
                     event_time=ended,
                 )
 
-        # Emitir alerta si corresponde.
+        # Emit alert if applicable.
         if outcome.get("alert"):
             delay = outcome.get("detect_delay_s", 60)
             rule = outcome.get("rule") or (
-                proc.expected_detections[0].rule_name if proc.expected_detections else "Regla generica"
+                proc.expected_detections[0].rule_name if proc.expected_detections else "Generic rule"
             )
             self.sink.emit_alert(
                 host=host, marker=marker, rule=rule,
@@ -110,10 +110,10 @@ class SimulatedExecutor(Executor):
 
     def cleanup(self, proc: Procedure, host: str, marker: str, user: str) -> ExecResult:
         now = datetime.now(timezone.utc)
-        # La limpieza simulada siempre tiene exito (sin residuos).
+        # The simulated cleanup always succeeds (no residue).
         return ExecResult(
             run_id=marker,
             command=render_command(proc, marker, script=proc.cleanup) if proc.cleanup else "",
-            user=user, pid=4243, exit_code=0, stdout="[sim] limpieza ok\n",
+            user=user, pid=4243, exit_code=0, stdout="[sim] cleanup ok\n",
             stdout_hash="", started_at=now, ended_at=now,
         )

@@ -1,4 +1,4 @@
-"""Fase 4: deconfliccion, perfiles de adversario, correlacion, SOC e informe."""
+"""Phase 4: deconfliction, adversary profiles, correlation, SOC and report."""
 from datetime import datetime, timedelta, timezone
 
 from aidversary.agents import DeterministicSOCAgent
@@ -16,12 +16,12 @@ def _procs():
     return [p for (p, _h) in load_catalog("catalog/procedures").values()]
 
 
-# ---- deconfliccion --------------------------------------------------------
+# ---- deconfliction --------------------------------------------------------
 
 def test_no_two_actions_same_host():
     cands = [
         Action("p1", "T1", "evildev"),
-        Action("p2", "T2", "evildev"),   # mismo host -> no admitido
+        Action("p2", "T2", "evildev"),   # same host -> not admitted
         Action("p3", "T3", "evildc1"),
     ]
     adm = select_admissible(cands, set())
@@ -32,16 +32,16 @@ def test_no_two_actions_same_host():
 
 def test_technique_in_flight_not_repeated():
     inflight = {Action("p1", "T1", "evildev")}
-    cands = [Action("p9", "T1", "evildc1")]   # misma tecnica en vuelo
+    cands = [Action("p9", "T1", "evildc1")]   # same technique in flight
     assert select_admissible(cands, inflight) == []
 
 
 def test_deconflictor_tracks_state():
     dc = Deconflictor()
     assert dc.start(Action("p1", "T1", "evildev"))
-    assert not dc.start(Action("p2", "T2", "evildev"))   # host ocupado
+    assert not dc.start(Action("p2", "T2", "evildev"))   # host busy
     dc.finish(Action("p1", "T1", "evildev"))
-    assert dc.start(Action("p2", "T2", "evildev"))        # ya libre
+    assert dc.start(Action("p2", "T2", "evildev"))        # free now
 
 
 def test_select_is_deterministic():
@@ -52,7 +52,7 @@ def test_select_is_deterministic():
     assert a == b
 
 
-# ---- perfiles -------------------------------------------------------------
+# ---- profiles -------------------------------------------------------------
 
 def test_profile_loads_and_filters_in_order():
     profiles = load_profiles("catalog/profiles")
@@ -60,7 +60,7 @@ def test_profile_loads_and_filters_in_order():
     prof = profiles["G0016"]
     ordered = order_procedures(prof, _procs())
     ids = [p.id for p in ordered]
-    # Solo los del perfil, en su orden declarado.
+    # Only those in the profile, in their declared order.
     assert ids == list(prof.procedure_ids)
     assert "proc-powershell-exec" in ids
 
@@ -70,12 +70,12 @@ def test_profile_without_ids_orders_by_tactic():
     prof = AdversaryProfile(group_id="X", name="x",
                             procedure_ids=(), tactic_order=("discovery", "execution"))
     ordered = order_procedures(prof, _procs())
-    # Con tactic_order, discovery va antes que execution.
+    # With tactic_order, discovery comes before execution.
     first_tactics = [p.tactics[0] for p in ordered]
     assert first_tactics.index("discovery") < first_tactics.index("execution")
 
 
-# ---- correlacion ----------------------------------------------------------
+# ---- correlation -----------------------------------------------------------
 
 def test_correlate_groups_by_host_and_window():
     evs = [
@@ -83,7 +83,7 @@ def test_correlate_groups_by_host_and_window():
         CorrelationEvent("evildev", "T1087.002", T0 + timedelta(seconds=60),
                          "registrado", False),
         CorrelationEvent("evildev", "T1018", T0 + timedelta(hours=2),
-                         "no_registrado", False),  # fuera de ventana -> nuevo inc
+                         "no_registrado", False),  # outside window -> new incident
     ]
     incs = correlate(evs, gap_seconds=900)
     assert len(incs) == 2
@@ -104,7 +104,7 @@ def test_correlate_separates_hosts():
     assert {i.host for i in incs} == {"a", "b"}
 
 
-# ---- agente SOC + informe -------------------------------------------------
+# ---- SOC agent + report ----------------------------------------------------
 
 def test_soc_flags_silent_incidents():
     evs = [
@@ -113,7 +113,7 @@ def test_soc_flags_silent_incidents():
     ]
     incs = correlate(evs)
     text = DeterministicSOCAgent().triage(incs)
-    assert "Silenciosos" in text
+    assert "Silent" in text
     assert "T1018" in text
 
 
@@ -137,7 +137,7 @@ def test_campaign_report_assembles_sections():
          "ttd": None},
     ]
     md = build_campaign_report(report=cov, correlation_rows=corr, procedures=_procs())
-    assert "Informe de cobertura" in md
-    assert "Triaje SOC" in md
-    assert "Reglas de deteccion propuestas" in md
+    assert "Coverage report" in md
+    assert "SOC triage" in md
+    assert "Proposed detection rules" in md
     assert "```spl" in md

@@ -1,8 +1,8 @@
-"""AIDversary Engineer - plano de control del bucle de emulacion (fase 1).
+"""AIDversary Engineer - control plane of the emulation loop (phase 1).
 
-El nucleo es determinista: alcance firmado, guardarrail, catalogo, ejecucion,
-conector SIEM, puntuacion, traza append-only y kill switch. La IA no vive aqui;
-en fase 1 todo el recorrido funciona de punta a punta sin modelo.
+The core is deterministic: signed scope, guardrail, catalog, execution,
+SIEM connector, scoring, append-only trace and kill switch. The AI does not live
+here; in phase 1 the whole flow works end to end without a model.
 """
 
 __version__ = "0.1.0"

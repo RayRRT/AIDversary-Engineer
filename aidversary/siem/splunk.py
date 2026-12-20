@@ -1,38 +1,38 @@
-"""Conector Splunk por su API REST (puerto de gestion 8089).
+"""Splunk connector via its REST API (management port 8089).
 
-Detalles segun la propuesta (seccion "Detalles de la implementacion Splunk"):
+Details per the proposal (section "Splunk implementation details"):
 
-- La API REST va por 8089, no por el 8000 de la web.
-- Busquedas con /services/search/jobs/export (streaming) acotadas por
-  earliest_time/latest_time del run.
-- Alertas: notables de Enterprise Security en el indice ``notable``; si ES no
-  esta instalado, el indice no existe y la consulta devuelve 0 sin error.
-- Autenticacion con un TOKEN de una cuenta de servicio con rol propio de solo
-  lectura, no con admin.
-- Normalizacion al CIM (dest, user, process, parent_process) antes de devolver
-  ``TelemetryEvent``, para que el nucleo no conozca campos de Sysmon o 4688.
+- The REST API runs on 8089, not the web's 8000.
+- Searches via /services/search/jobs/export (streaming) scoped by the run's
+  earliest_time/latest_time.
+- Alerts: Enterprise Security notables in the ``notable`` index; if ES is not
+  installed, the index does not exist and the query returns 0 without error.
+- Authentication with a TOKEN from a service account with its own read-only
+  role, not with admin.
+- Normalization to CIM (dest, user, process, parent_process) before returning
+  ``TelemetryEvent``, so the core does not know about Sysmon or 4688 fields.
 
-Diseno de consultas (para minimizar falsos positivos y negativos en cualquier
-entorno)
+Query design (to minimize false positives and negatives in any
+environment)
 ------------------------------------------------------------------------------
-- **Correlacion por marcador = texto pleno, no campos.** El marcador viaja
-  literal en la linea de comandos (ver ``winrm_executor``). Se busca como
-  TERMINO, no como ``CommandLine=...``, porque sin la TA de Sysmon el XML se
-  indexa como texto crudo y las extracciones de campo (``Image``,
-  ``CommandLine``, ``ParentCommandLine``) no existen. El termino pleno encuentra
-  el marcador este donde este (CommandLine del proceso o ParentCommandLine de
-  sus hijos). Como el marcador es un UUID unico, no hay falsos positivos.
-- **Host tolerante a FQDN.** ``host`` puede indexarse corto (``evildev``) o como
-  FQDN (``evildev.evilcorp.net``); se aceptan ambos para no perder eventos.
-- **Indice del despliegue, no fijado en el catalogo.** El catalogo dice el
-  *logsource*; el despliegue mapea logsource->indice en la config. Asi el mismo
-  procedimiento vale en labs con indices distintos.
-- **Telemetria sin marcador (p. ej. 4769) = correlacion por ventana.** Algunos
-  eventos (Security 4769 de Kerberos) no llevan el marcador; esas consultas no
-  usan ``{marker}`` y se acotan por ventana ESTRECHA + atributos. El bucle pasa
-  una ventana estrecha a la telemetria y una amplia a las alertas.
+- **Correlation by marker = full text, not fields.** The marker travels
+  literally in the command line (see ``winrm_executor``). It is searched as a
+  TERM, not as ``CommandLine=...``, because without the Sysmon TA the XML is
+  indexed as raw text and the field extractions (``Image``,
+  ``CommandLine``, ``ParentCommandLine``) do not exist. The full term finds the
+  marker wherever it is (process CommandLine or ParentCommandLine of its
+  children). Since the marker is a unique UUID, there are no false positives.
+- **FQDN-tolerant host.** ``host`` may be indexed short (``evildev``) or as an
+  FQDN (``evildev.evilcorp.net``); both are accepted so events are not lost.
+- **Deployment index, not fixed in the catalog.** The catalog states the
+  *logsource*; the deployment maps logsource->index in the config. This way the
+  same procedure works in labs with different indexes.
+- **Markerless telemetry (e.g. 4769) = correlation by window.** Some events
+  (Kerberos Security 4769) do not carry the marker; those queries do not use
+  ``{marker}`` and are scoped by a NARROW window + attributes. The loop passes a
+  narrow window to telemetry and a wide one to alerts.
 
-``requests`` se importa de forma perezosa.
+``requests`` is imported lazily.
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ from .base import (
     TimeWindow,
 )
 
-# Mapeo minimo de campos de Sysmon/4688 al CIM de Splunk.
+# Minimal mapping of Sysmon/4688 fields to the Splunk CIM.
 _CIM_MAP = {
     "Computer": "dest",
     "host": "dest",
@@ -67,8 +67,8 @@ _CIM_MAP = {
 
 
 # ---------------------------------------------------------------------------
-# Helpers puros (sin red): se prueban en unidad para blindar la logica de
-# correlacion contra falsos positivos / negativos.
+# Pure helpers (no network): unit-tested to harden the correlation logic
+# against false positives / negatives.
 # ---------------------------------------------------------------------------
 
 def _is_ip(host: str) -> bool:
@@ -80,11 +80,11 @@ def _is_ip(host: str) -> bool:
 
 
 def host_clause(host: str) -> str:
-    """Clausula SPL que casa un host tanto por nombre corto como por FQDN.
+    """SPL clause that matches a host by both short name and FQDN.
 
-    Una IP se casa exacta. Un nombre ``evildev`` casa ``evildev`` y
-    ``evildev.<dominio>`` (no ``evildevtest``), para tolerar como se indexe el
-    campo ``host`` sin abrir la puerta a otros equipos.
+    An IP matches exactly. A name ``evildev`` matches ``evildev`` and
+    ``evildev.<domain>`` (not ``evildevtest``), to tolerate however the ``host``
+    field is indexed without opening the door to other machines.
     """
     if not host:
         return ""
@@ -94,22 +94,23 @@ def host_clause(host: str) -> str:
 
 
 def build_alerts_spl(alerts_index: str, host: str, host_ip: str, marker: str) -> str:
-    """SPL para leer alertas en vivo correlacionadas con nuestro run.
+    """SPL to read live alerts correlated with our run.
 
-    Lee el indice resumen de reglas y, si existe, ``notable`` (Enterprise
-    Security). Correlaciona por marcador (reglas de proceso, que lo arrastran)
-    O por IP origen (reglas de red/Kerberos 4769, que no llevan marcador pero si
-    la IP del solicitante). El marcador es unico; la IP acota al host del run.
+    Reads the rules summary index and, if it exists, ``notable`` (Enterprise
+    Security). Correlates by marker (process rules, which carry it along) OR by
+    source IP (network/Kerberos 4769 rules, which do not carry the marker but do
+    carry the requester's IP). The marker is unique; the IP scopes to the run's
+    host.
     """
     corr = f'"{marker}"'
     if host_ip:
         corr = f'({corr} OR "{host_ip}")'
-    # alert_epoch = _indextime: cuando la regla ESCRIBIO el acierto (latencia real
-    # de deteccion), frente a _time que es la hora del evento original. La
-    # deduplicacion por (regla, marcador, ip) se hace en Python (fetch_alerts), NO
-    # con `| dedup`: su tratamiento de nulos descartaria las alertas de proceso
-    # (sin src_ip) o la de 4769 (sin marcador). Los duplicados no afectan a la
-    # puntuacion (basta 1 alerta -> alertado; el TTD usa el minimo).
+    # alert_epoch = _indextime: when the rule WROTE the hit (real detection
+    # latency), as opposed to _time which is the original event's time. The
+    # deduplication by (rule, marker, ip) is done in Python (fetch_alerts), NOT
+    # with `| dedup`: its null handling would drop the process alerts (without
+    # src_ip) or the 4769 one (without marker). Duplicates do not affect the
+    # scoring (1 alert is enough -> alertado; the TTD uses the minimum).
     return (f"search (index=notable OR index={alerts_index}) {corr} "
             f"| eval alert_epoch=_indextime "
             f"| fields _time alert_epoch rule_name severity host user "
@@ -117,10 +118,11 @@ def build_alerts_spl(alerts_index: str, host: str, host_ip: str, marker: str) ->
 
 
 def resolve_ip(host: str) -> str:
-    """Resuelve el host a su IPv4 (o lo devuelve si ya es IP). '' si no resuelve.
+    """Resolves the host to its IPv4 (or returns it if already an IP). '' if it
+    does not resolve.
 
-    Se usa para correlacionar eventos de red/seguridad que no llevan marcador
-    pero si la IP del solicitante (p. ej. 4769 de Kerberos trae IpAddress)."""
+    Used to correlate network/security events that do not carry the marker but do
+    carry the requester's IP (e.g. Kerberos 4769 brings IpAddress)."""
     if not host:
         return ""
     if _is_ip(host):
@@ -132,7 +134,7 @@ def resolve_ip(host: str) -> str:
 
 
 def ensure_search_prefix(spl: str) -> str:
-    """Antepone ``search`` salvo que la SPL ya empiece por comando o tuberia."""
+    """Prepends ``search`` unless the SPL already starts with a command or pipe."""
     s = spl.strip()
     if s.startswith("search ") or s.startswith("|") or s.startswith("search\n"):
         return spl
@@ -141,12 +143,12 @@ def ensure_search_prefix(spl: str) -> str:
 
 def build_telemetry_spl(native: str | None, index: str, host: str, marker: str,
                         event_id: int | None = None, host_ip: str = "") -> str:
-    """Construye la SPL de telemetria.
+    """Builds the telemetry SPL.
 
-    La consulta nativa del catalogo manda (con placeholders {index} {host}
-    {host_ip} {marker}); si no hay, se genera una generica por termino pleno. Si
-    la consulta no contiene {marker}, la correlacion es por ventana (eventos sin
-    marcador, p. ej. 4769) y, si usa {host_ip}, por la IP del solicitante.
+    The catalog's native query takes precedence (with placeholders {index} {host}
+    {host_ip} {marker}); if there is none, a generic full-term one is generated.
+    If the query does not contain {marker}, correlation is by window (markerless
+    events, e.g. 4769) and, if it uses {host_ip}, by the requester's IP.
     """
     hc = host_clause(host)
     if native:
@@ -174,14 +176,14 @@ class SplunkConnector(SiemConnector):
     def __init__(self, config: SplunkConfig, timeout: float = 30.0) -> None:
         if not config.configured:
             raise ValueError(
-                "Splunk no configurado: define AIDVERSARY_SPLUNK_HOST y _TOKEN en .env"
+                "Splunk not configured: set AIDVERSARY_SPLUNK_HOST and _TOKEN in .env"
             )
         self.config = config
         self.timeout = timeout
         self._base = f"https://{config.host}:{config.port}"
 
     def _session(self):
-        import requests  # import perezoso
+        import requests  # lazy import
 
         s = requests.Session()
         s.headers.update({"Authorization": f"Bearer {self.config.token}"})
@@ -189,19 +191,20 @@ class SplunkConnector(SiemConnector):
         return s
 
     def _admin_session(self):
-        """Sesion con credenciales de ADMIN, solo para desplegar reglas.
+        """Session with ADMIN credentials, only for deploying rules.
 
-        El token normal es de solo lectura a proposito. Desplegar exige escritura,
-        asi que se usa ``admin_token`` (Bearer) o ``admin_user``/``admin_password``
-        (basic), que el operador provee por entorno. Si no hay ninguno, falla claro.
+        The normal token is read-only on purpose. Deploying requires write access,
+        so ``admin_token`` (Bearer) or ``admin_user``/``admin_password`` (basic) is
+        used, provided by the operator via the environment. If none is present, it
+        fails clearly.
         """
-        import requests  # import perezoso
+        import requests  # lazy import
 
         if not self.config.can_deploy:
             raise RuntimeError(
-                "Splunk sin credenciales de admin: define "
-                "AIDVERSARY_SPLUNK_ADMIN_TOKEN o _ADMIN_USER + _ADMIN_PASSWORD. "
-                "El token normal es de solo lectura y no puede desplegar reglas."
+                "Splunk without admin credentials: set "
+                "AIDVERSARY_SPLUNK_ADMIN_TOKEN or _ADMIN_USER + _ADMIN_PASSWORD. "
+                "The normal token is read-only and cannot deploy rules."
             )
         s = requests.Session()
         s.verify = self.config.verify
@@ -213,11 +216,11 @@ class SplunkConnector(SiemConnector):
 
     @staticmethod
     def _spl_time(dt: datetime) -> str:
-        # Splunk acepta epoch; usamos segundos UTC.
+        # Splunk accepts epoch; we use UTC seconds.
         return str(int(dt.astimezone(timezone.utc).timestamp()))
 
     def _export_search(self, spl: str, window: TimeWindow) -> list[dict[str, Any]]:
-        """Lanza una busqueda en streaming y devuelve los resultados crudos."""
+        """Runs a streaming search and returns the raw results."""
         s = self._session()
         resp = s.post(
             f"{self._base}/services/search/jobs/export",
@@ -263,18 +266,18 @@ class SplunkConnector(SiemConnector):
                 version = resp.json()["entry"][0]["content"].get("version", "")
             except Exception:
                 pass
-            # Informa que indices reales se van a usar y si existe ES (notable).
+            # Reports which real indexes will be used and whether ES (notable) exists.
             detail = (f"indices sysmon={self.config.index_sysmon} "
                       f"security={self.config.index_security}; "
-                      f"enterprise_security={'si' if self._has_notable_index(s) else 'no'}")
+                      f"enterprise_security={'yes' if self._has_notable_index(s) else 'no'}")
             return HealthStatus(ok=True, version=version, capabilities=self.capabilities,
                                detail=detail)
-        except Exception as exc:  # pragma: no cover - requiere lab
+        except Exception as exc:  # pragma: no cover - requires lab
             return HealthStatus(ok=False, version="", capabilities=self.capabilities,
-                               detail=f"no accesible: {exc}")
+                               detail=f"not accessible: {exc}")
 
-    def _has_notable_index(self, session=None) -> bool:  # pragma: no cover - requiere lab
-        """True si existe el indice ``notable`` (indicador de Enterprise Security)."""
+    def _has_notable_index(self, session=None) -> bool:  # pragma: no cover - requires lab
+        """True if the ``notable`` index exists (indicator of Enterprise Security)."""
         s = session or self._session()
         try:
             resp = s.get(f"{self._base}/services/data/indexes/notable",
@@ -284,11 +287,11 @@ class SplunkConnector(SiemConnector):
             return False
 
     def ingest_lag(self, source: str) -> float:
-        """Mide el retraso real de indexacion: mediana de (_indextime - _time).
+        """Measures the real indexing lag: median of (_indextime - _time).
 
-        ``source`` es el *logsource* del catalogo (p. ej. "sysmon"); se resuelve
-        al indice real del despliegue. Antes se usaba el logsource como nombre de
-        indice y la consulta no casaba nada (devolvia 0).
+        ``source`` is the catalog *logsource* (e.g. "sysmon"); it is resolved to
+        the deployment's real index. Previously the logsource was used as the
+        index name and the query matched nothing (returned 0).
         """
         index = self.config.index_for(source) if source else self.config.index_sysmon
         spl = (f"search index={index} | eval lag=_indextime-_time "
@@ -321,9 +324,9 @@ class SplunkConnector(SiemConnector):
         return events
 
     def fetch_alerts(self, window: TimeWindow, host: str, marker: str) -> list[DetectionHit]:
-        # Alertas en vivo: reglas programadas que escriben al indice resumen, mas
-        # notables de ES si las hay. Correlacion por marcador o IP origen. Si un
-        # indice no existe, la busqueda lo ignora sin error.
+        # Live alerts: scheduled rules that write to the summary index, plus ES
+        # notables if any. Correlation by marker or source IP. If an index does
+        # not exist, the search ignores it without error.
         host_ip = resolve_ip(host)
         spl = build_alerts_spl(self.config.index_alerts, host, host_ip, marker)
         try:
@@ -333,15 +336,15 @@ class SplunkConnector(SiemConnector):
         hits = []
         seen: set[tuple[str, str, str]] = set()
         for raw in rows:
-            # Dedupe por (regla, marcador, ip): las reglas escriben filas repetidas
-            # por el solape de su ventana; basta una por acierto.
+            # Dedupe by (rule, marker, ip): rules write repeated rows due to the
+            # overlap of their window; one per hit is enough.
             key = (raw.get("rule_name", ""), raw.get("aidv_marker", ""),
                    raw.get("src_ip", ""))
             if key in seen:
                 continue
             seen.add(key)
-            # event_time = hora del evento original; alert_time = cuando la regla
-            # escribio el acierto (_indextime) -> da el tiempo-hasta-deteccion real.
+            # event_time = original event time; alert_time = when the rule wrote
+            # the hit (_indextime) -> gives the real time-to-detection.
             hits.append(DetectionHit(
                 run_id=marker, siem=self.name,
                 rule=raw.get("rule_name", raw.get("source", "notable")),
@@ -352,8 +355,8 @@ class SplunkConnector(SiemConnector):
             ))
         return hits
 
-    def _saved_search_spl(self, rule_name: str) -> str | None:  # pragma: no cover - requiere lab
-        """SPL de una saved search / correlation search por nombre, o None."""
+    def _saved_search_spl(self, rule_name: str) -> str | None:  # pragma: no cover - requires lab
+        """SPL of a saved search / correlation search by name, or None."""
         if not rule_name:
             return None
         try:
@@ -372,15 +375,15 @@ class SplunkConnector(SiemConnector):
 
     def test_detection(self, rule_name: str, window: TimeWindow,
                        host: str, marker: str) -> int:
-        """¿Coincidiria una regla CONOCIDA con NUESTRA actividad?
+        """Would a KNOWN rule match OUR activity?
 
-        Resuelve la SPL real de la saved search por nombre y la ejecuta sobre la
-        ventana, filtrando al final por nuestro marcador. Si la regla no existe o
-        su SPL transforma y pierde el marcador, devuelve 0: nunca se fabrica un
-        'detectado'. Asi se evita el falso positivo de dar por detectada una
-        tecnica cuando solo habia telemetria.
+        Resolves the real SPL of the saved search by name and runs it over the
+        window, filtering at the end by our marker. If the rule does not exist or
+        its SPL transforms and loses the marker, it returns 0: a 'detectado' is
+        never fabricated. This avoids the false positive of considering a
+        technique detected when there was only telemetry.
         """
-        spl = self._saved_search_spl(rule_name)  # pragma: no cover - requiere lab
+        spl = self._saved_search_spl(rule_name)  # pragma: no cover - requires lab
         if not spl:
             return 0
         constrained = f"{ensure_search_prefix(spl)} | search \"{marker}\""
@@ -393,12 +396,12 @@ class SplunkConnector(SiemConnector):
         return len(self._export_search(query, window))
 
     def deploy_rule(self, rule: DetectionRule) -> str:
-        """Despliega (o actualiza) una regla como saved search programada.
+        """Deploys (or updates) a rule as a scheduled saved search.
 
-        Requiere credenciales de admin. ``rule.query`` es la SPL de coincidencia;
-        se envuelve con el pipeline estandar (marcador + summary_index) para que
-        escriba en ``aidversary_alerts``. Idempotente: si ya existe, la actualiza.
-        Solo con aprobacion humana (lo invoca el operador, nunca un agente).
+        Requires admin credentials. ``rule.query`` is the matching SPL; it is
+        wrapped with the standard pipeline (marker + summary_index) so it writes
+        to ``aidversary_alerts``. Idempotent: if it already exists, it updates it.
+        Only with human approval (invoked by the operator, never by an agent).
         """
         from ..detections.deploy import build_saved_search
         from urllib.parse import quote
@@ -408,7 +411,7 @@ class SplunkConnector(SiemConnector):
             match_spl=rule.query, rule_name=rule.name, technique=technique,
         )
         s = self._admin_session()
-        # Crear; si ya existe (409), actualizar la entidad (sin reenviar 'name').
+        # Create; if it already exists (409), update the entity (without resending 'name').
         resp = s.post(f"{self._base}/services/saved/searches",
                       data={**params, "output_mode": "json"}, timeout=self.timeout)
         if resp.status_code == 409:

@@ -1,12 +1,12 @@
-"""Persistencia de resultados en SQLite (fase 1).
+"""Result persistence in SQLite (phase 1).
 
-Guarda runs, observaciones, alertas y puntuaciones. Un Run es inmutable una vez
-cerrado: aqui solo se insertan filas, no se actualizan las de un run cerrado. La
-cobertura no se guarda a mano, se deriva de los runs (ver ``coverage``).
+Stores runs, observations, alerts and scores. A Run is immutable once closed:
+here rows are only inserted, those of a closed run are not updated. Coverage is
+not stored by hand, it is derived from the runs (see ``coverage``).
 
-PostgreSQL con JSONB llega cuando haya ejecucion continua o varios usuarios
-(propuesta: "Almacenamiento"). La interfaz se mantiene pequena para poder
-cambiar el backend sin tocar el bucle.
+PostgreSQL with JSONB comes when there is continuous execution or several users
+(proposal: "Storage"). The interface is kept small so the backend can be swapped
+without touching the loop.
 """
 from __future__ import annotations
 
@@ -85,9 +85,9 @@ class Store:
         self._conn.commit()
 
     def _migrate(self) -> None:
-        """Migraciones aditivas y no destructivas para BDs ya existentes."""
+        """Additive, non-destructive migrations for pre-existing DBs."""
         cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(runs)")}
-        if "tenant" not in cols:   # multi-tenant (fase 5): columna anadida despues
+        if "tenant" not in cols:   # multi-tenant (phase 5): column added later
             self._conn.execute("ALTER TABLE runs ADD COLUMN tenant TEXT")
 
     def close(self) -> None:
@@ -102,7 +102,7 @@ class Store:
             self._conn.rollback()
             raise
 
-    # ---- escritura -------------------------------------------------------
+    # ---- writes ----------------------------------------------------------
 
     def save_run(self, run: Run) -> None:
         row = run.to_row()
@@ -154,7 +154,7 @@ class Store:
                  score.time_to_detection_seconds, score.rubric_version, score.explanation),
             )
 
-    # ---- lectura ---------------------------------------------------------
+    # ---- reads -----------------------------------------------------------
 
     def runs_for_exercise(self, exercise: str) -> list[sqlite3.Row]:
         return list(self._conn.execute(
@@ -167,8 +167,8 @@ class Store:
             "ORDER BY r.started_at", (exercise,)))
 
     def coverage(self, exercise: str) -> list[dict]:
-        """Vista de cobertura derivada de los runs: por tecnica x host x SIEM,
-        el ultimo resultado y cuando se probo. La cobertura no se guarda a mano.
+        """Coverage view derived from the runs: per technique x host x SIEM, the
+        last result and when it was tested. Coverage is not stored by hand.
         """
         rows = self._conn.execute(
             "SELECT r.technique_id, r.host, s.siem, s.result, r.ended_at "
@@ -187,10 +187,10 @@ class Store:
         return list(latest.values())
 
     def latest_results(self, exercise: str) -> list[dict]:
-        """Como ``coverage`` pero con el tiempo hasta deteccion por celda.
+        """Like ``coverage`` but with the time to detection per cell.
 
-        Es la entrada del informe de cobertura con caducidad (``coverage.py``):
-        ultimo resultado por tecnica x host x SIEM, con ``last_tested`` y TTD.
+        It is the input to the coverage report with expiry (``coverage.py``):
+        last result per technique x host x SIEM, with ``last_tested`` and TTD.
         """
         rows = self._conn.execute(
             "SELECT r.technique_id, r.host, s.siem, s.result, r.ended_at, "
@@ -211,12 +211,12 @@ class Store:
         return list(latest.values())
 
     def exercises(self) -> list[str]:
-        """Ejercicios con al menos un run (para informes y dashboards)."""
+        """Exercises with at least one run (for reports and dashboards)."""
         return [r["exercise"] for r in self._conn.execute(
             "SELECT DISTINCT exercise FROM runs ORDER BY exercise")]
 
     def tenants(self) -> list[str]:
-        """Inquilinos (clientes) con al menos un run. Multi-tenant fase 5."""
+        """Tenants (clients) with at least one run. Multi-tenant phase 5."""
         return [r["tenant"] for r in self._conn.execute(
             "SELECT DISTINCT tenant FROM runs WHERE tenant IS NOT NULL "
             "AND tenant <> '' ORDER BY tenant")]
@@ -227,12 +227,12 @@ class Store:
             (tenant,))]
 
     def measurements(self, exercise: str) -> list[dict]:
-        """Historia completa de mediciones de un ejercicio, ordenada en el tiempo.
+        """Full measurement history of an exercise, ordered in time.
 
-        A diferencia de ``latest_results`` (solo la ultima por celda), devuelve
-        TODAS las puntuaciones con su instante (``runs.ended_at``), para poder
-        reconstruir la evolucion: burndown de gaps y transiciones (cierres del
-        bucle, correcciones de medicion). Un dict por run puntuado:
+        Unlike ``latest_results`` (only the last per cell), it returns ALL the
+        scores with their instant (``runs.ended_at``), so the evolution can be
+        reconstructed: burndown of gaps and transitions (loop closures,
+        measurement corrections). One dict per scored run:
         ``technique_id, host, siem, result, ttd, at``.
         """
         rows = self._conn.execute(
@@ -248,8 +248,8 @@ class Store:
         ]
 
     def correlation_events(self, exercise: str) -> list[dict]:
-        """Eventos para correlacionar: un dict por run puntuado, con su alerta
-        (si la hubo). Determinista, ordenado por tiempo."""
+        """Events to correlate: one dict per scored run, with its alert (if
+        there was one). Deterministic, ordered by time."""
         rows = self._conn.execute(
             "SELECT r.run_id, r.host, r.technique_id, r.started_at, "
             "s.result, s.time_to_detection_seconds AS ttd "

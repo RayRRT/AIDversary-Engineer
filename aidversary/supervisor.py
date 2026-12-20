@@ -1,14 +1,14 @@
-"""Supervisor de runners/agentes (fase 3).
+"""Runner/agent supervisor (phase 3).
 
-La arquitectura pide que cada agente/runner viva en un sandbox con vida maxima y
-heartbeat, y que uno colgado o pasado de tiempo se mate (nivel fino del kill
-switch), ademas de revocar sus credenciales. Aqui va la logica de supervision,
-independiente del sustrato de sandbox (contenedor, microVM): registra runners,
-recibe latidos y decide a quien parar.
+The architecture requires each agent/runner to live in a sandbox with a maximum
+lifetime and a heartbeat, and that a hung or overdue one be killed (fine-grained
+level of the kill switch), as well as its credentials revoked. Here goes the
+supervision logic, independent of the sandbox substrate (container, microVM): it
+registers runners, receives heartbeats and decides whom to stop.
 
-Determinista: el reloj se inyecta; ``check`` no llama a ``now()`` por su cuenta.
-Al matar un runner, engancha el kill switch fino de su alcance (y, por el oyente
-del gestor de secretos, se revocan sus leases).
+Deterministic: the clock is injected; ``check`` does not call ``now()`` on its
+own. When killing a runner, it engages the fine-grained kill switch of its scope
+(and, through the secrets manager's listener, its leases are revoked).
 """
 from __future__ import annotations
 
@@ -48,10 +48,11 @@ class KillDecision:
 
 
 class Supervisor:
-    """Lleva la cuenta de runners vivos y decide a quien parar.
+    """Keeps track of live runners and decides whom to stop.
 
-    ``check(now)`` es puro respecto al reloj: devuelve las decisiones de parada y
-    las aplica (marca el runner y engancha el kill switch fino de su alcance).
+    ``check(now)`` is pure with respect to the clock: it returns the stop
+    decisions and applies them (marks the runner and engages the fine-grained
+    kill switch of its scope).
     """
 
     def __init__(self, kill_switch=None) -> None:
@@ -86,18 +87,18 @@ class Supervisor:
         return [r for r in self._runners.values() if r.state is RunnerState.RUNNING]
 
     def check(self, now: datetime) -> list[KillDecision]:
-        """Mata runners pasados de vida o con heartbeat vencido. Idempotente."""
+        """Kills runners past their lifetime or with an expired heartbeat. Idempotent."""
         decisions: list[KillDecision] = []
         for r in self._runners.values():
             if r.state is not RunnerState.RUNNING:
                 continue
             reason = ""
             if r.over_age(now):
-                reason = (f"vida maxima superada "
+                reason = (f"max lifetime exceeded "
                           f"({r.max_lifetime_seconds:.0f}s)")
             elif r.stale(now):
-                reason = (f"heartbeat vencido "
-                          f"(>{r.heartbeat_timeout_seconds:.0f}s sin latido)")
+                reason = (f"heartbeat expired "
+                          f"(>{r.heartbeat_timeout_seconds:.0f}s without a beat)")
             if reason:
                 r.state = RunnerState.KILLED
                 if self.kill_switch is not None:

@@ -1,9 +1,9 @@
-"""Informe de campana (fase 4).
+"""Campaign report (phase 4).
 
-Ensambla en Markdown la foto completa de un ejercicio: cobertura con caducidad
-(analista), incidentes correlacionados (SOC) y reglas propuestas para los gaps
-(deteccion). Reune el trabajo de los tres agentes deterministas en un solo
-documento, listo para adjuntar. El dashboard HTML (fase 2) es la version visual.
+Assembles in Markdown the full picture of an exercise: coverage with expiry
+(analyst), correlated incidents (SOC) and rules proposed for the gaps
+(detection). Brings together the work of the three deterministic agents in a single
+document, ready to attach. The HTML dashboard (phase 2) is the visual version.
 """
 from __future__ import annotations
 
@@ -43,16 +43,16 @@ def build_campaign_report(
     procedures: list[Procedure],
     gap_seconds: float = 900.0,
 ) -> str:
-    """Devuelve el informe de campana en Markdown."""
+    """Return the campaign report in Markdown."""
     analyst = DeterministicAnalystAgent().narrative(report)
     incidents = correlate(_events_from_rows(correlation_rows), gap_seconds=gap_seconds)
     soc = DeterministicSOCAgent().triage(incidents)
     proposals = DeterministicDetectionAgent().propose(report, procedures)
 
     parts = [analyst, "", "---", "", soc, "", "---", ""]
-    parts.append("# Reglas de deteccion propuestas (requieren aprobacion)\n")
+    parts.append("# Proposed detection rules (require approval)\n")
     if not proposals:
-        parts.append("Sin gaps: no hay reglas que proponer.\n")
+        parts.append("No gaps: no rules to propose.\n")
     for pr in proposals:
         parts.append(f"## {pr.title} [{pr.technique_id}]")
         parts.append(f"_{pr.rationale}_\n")

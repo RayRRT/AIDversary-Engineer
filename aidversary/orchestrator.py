@@ -1,18 +1,17 @@
-"""Orquestacion continua (fase 2).
+"""Continuous orchestration (phase 2).
 
-Fase 1 dispara una vuelta del bucle por consola. Fase 2 lo vuelve *continuo*:
-una campana repite vueltas en un intervalo, sobrevive a reinicios (estado
-durable en SQLite) y se puede reanudar donde se quedo.
+Phase 1 fires one loop turn from the console. Phase 2 makes it *continuous*: a
+campaign repeats turns at an interval, survives restarts (durable state in
+SQLite) and can resume where it left off.
 
-No montamos Temporal aqui. Definimos la interfaz ``Orchestrator`` y una
-implementacion en proceso, ``ContinuousScheduler``, con reloj y 'sleep'
-inyectables para que las pruebas sean instantaneas y deterministas. Un
-``TemporalOrchestrator`` seria el adaptador de produccion (documentado), que
-traduce cada ciclo a una actividad de un workflow durable; la logica del ciclo
-no cambia.
+We do not stand up Temporal here. We define the ``Orchestrator`` interface and
+an in-process implementation, ``ContinuousScheduler``, with injectable clock and
+'sleep' so the tests are instant and deterministic. A ``TemporalOrchestrator``
+would be the production adapter (documented), translating each cycle into an
+activity of a durable workflow; the cycle logic does not change.
 
-Propiedades que se conservan del nucleo: el kill switch se comprueba antes de
-cada ciclo (fail-closed) y cada transicion de campana queda en la traza.
+Properties preserved from the core: the kill switch is checked before each
+cycle (fail-closed) and every campaign transition is recorded in the trace.
 """
 from __future__ import annotations
 
@@ -65,7 +64,7 @@ class CampaignState:
 
 
 class CampaignStore:
-    """Estado durable de campanas. Comparte el fichero SQLite del Store."""
+    """Durable campaign state. Shares the Store's SQLite file."""
 
     def __init__(self, path: str | Path = "aidversary.sqlite") -> None:
         self.path = str(path)
@@ -122,13 +121,13 @@ class CampaignStore:
 
 
 class LoopLike(Protocol):
-    """Lo minimo que el orquestador necesita de un bucle de emulacion."""
+    """The minimum the orchestrator needs from an emulation loop."""
     def run(self, max_steps: int = ...) -> object: ...
 
 
 class Orchestrator(ABC):
-    """Interfaz de orquestacion. ``ContinuousScheduler`` es la de fase 2;
-    ``TemporalOrchestrator`` seria el adaptador durable de produccion."""
+    """Orchestration interface. ``ContinuousScheduler`` is the phase 2 one;
+    ``TemporalOrchestrator`` would be the durable production adapter."""
 
     @abstractmethod
     def run_campaign(self, campaign_id: str) -> CampaignState:
@@ -143,12 +142,12 @@ class CycleReport:
 
 
 class ContinuousScheduler(Orchestrator):
-    """Repite vueltas del bucle en un intervalo, con estado durable.
+    """Repeats loop turns at an interval, with durable state.
 
-    ``clock`` y ``sleep`` se inyectan para pruebas deterministas. ``loop_factory``
-    crea un bucle fresco por ciclo (estado del planificador limpio cada vuelta);
-    si se prefiere continuidad de estado entre ciclos, se pasa un bucle unico y
-    una fabrica que lo devuelve.
+    ``clock`` and ``sleep`` are injected for deterministic tests. ``loop_factory``
+    creates a fresh loop per cycle (clean planner state each turn); if state
+    continuity between cycles is preferred, pass a single loop and a factory
+    that returns it.
     """
 
     def __init__(
@@ -185,7 +184,7 @@ class ContinuousScheduler(Orchestrator):
     def run_campaign(self, campaign_id: str) -> CampaignState:
         st = self.store.load(campaign_id)
         if st is None:
-            raise ValueError(f"campana desconocida: {campaign_id}")
+            raise ValueError(f"unknown campaign: {campaign_id}")
         if st.finished:
             return st
 
@@ -193,7 +192,7 @@ class ContinuousScheduler(Orchestrator):
         self.store.upsert(st, self.clock())
 
         while st.max_cycles is None or st.cycles_done < st.max_cycles:
-            # Fail-closed: comprobar el kill switch ANTES de cada ciclo.
+            # Fail-closed: check the kill switch BEFORE each cycle.
             if self.kill_switch is not None and self.kill_switch.is_engaged:
                 st.status = "killed"
                 self.store.upsert(st, self.clock())
@@ -218,7 +217,7 @@ class ContinuousScheduler(Orchestrator):
             if killed:
                 return st
 
-            # ¿Queda otro ciclo? Esperar el intervalo (sleep inyectable).
+            # Is there another cycle? Wait the interval (injectable sleep).
             if st.max_cycles is None or st.cycles_done < st.max_cycles:
                 if st.interval_seconds > 0:
                     self.sleep(st.interval_seconds)

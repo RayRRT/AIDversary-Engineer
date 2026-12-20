@@ -18,7 +18,7 @@ def test_tamper_detected(tmp_path):
     trace.append(exercise="e", scope_hash="h", actor="a", event="x", data={"v": 1})
     trace.append(exercise="e", scope_hash="h", actor="a", event="y", data={"v": 2})
 
-    # Alterar el contenido de la primera entrada sin recalcular hashes.
+    # Alter the content of the first entry without recomputing hashes.
     lines = path.read_text().splitlines()
     first = json.loads(lines[0])
     first["data"]["v"] = 999
@@ -43,7 +43,7 @@ def test_secrets_are_redacted(tmp_path):
 def test_chain_survives_reopen(tmp_path):
     path = tmp_path / "t.jsonl"
     AuditTrace(path).append(exercise="e", scope_hash="h", actor="a", event="x", data={})
-    # Reabrir y seguir anadiendo: la cadena debe continuar.
+    # Reopen and keep appending: the chain must continue.
     t2 = AuditTrace(path)
     t2.append(exercise="e", scope_hash="h", actor="a", event="y", data={})
     ok, _ = t2.verify_chain()

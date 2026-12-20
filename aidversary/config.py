@@ -1,8 +1,8 @@
-"""Configuracion por variables de entorno. Nada de secretos en el codigo.
+"""Configuration via environment variables. No secrets in the code.
 
-Carga perezosa de un fichero .env si existe (sin dependencias: parser propio
-minimo), para no obligar a python-dotenv. Las variables ya presentes en el
-entorno tienen prioridad sobre el fichero.
+Lazily loads a .env file if it exists (no dependencies: a minimal in-house
+parser), so python-dotenv is not required. Variables already present in the
+environment take precedence over the file.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from pathlib import Path
 
 
 def load_dotenv(path: str | os.PathLike = ".env") -> None:
-    """Carga pares CLAVE=valor de un .env al entorno, sin pisar lo ya definido."""
+    """Load KEY=value pairs from a .env into the environment, without overriding what is already defined."""
     p = Path(path)
     if not p.is_file():
         return
@@ -41,17 +41,17 @@ class SplunkConfig:
     hec_url: str
     hec_token: str
     hec_index: str
-    # Mapeo logsource (del catalogo) -> indice real de Splunk (del despliegue).
-    # Se separan para portar entre entornos: en muchos labs Sysmon y Security
-    # caen en el mismo indice (p. ej. "wineventlog"); en otros van separados.
+    # Mapping logsource (from the catalog) -> real Splunk index (from the deployment).
+    # They are kept separate to port between environments: in many labs Sysmon and Security
+    # land in the same index (e.g. "wineventlog"); in others they are separate.
     index_sysmon: str = "wineventlog"
     index_security: str = "wineventlog"
-    # Indice resumen donde las reglas programadas escriben sus aciertos (alertas
-    # en vivo que el conector lee en fetch_alerts).
+    # Summary index where the scheduled rules write their hits (live alerts
+    # that the connector reads in fetch_alerts).
     index_alerts: str = "aidversary_alerts"
-    # Credenciales de ADMIN (opcionales), solo para desplegar reglas. El token
-    # normal es de solo lectura a proposito; desplegar exige escritura, asi que
-    # va por una credencial aparte que el operador provee cuando toca.
+    # ADMIN credentials (optional), only to deploy rules. The normal token
+    # is read-only on purpose; deploying requires write access, so it
+    # goes through a separate credential that the operator provides when needed.
     admin_token: str = ""
     admin_user: str = ""
     admin_password: str = ""
@@ -65,7 +65,7 @@ class SplunkConfig:
         return bool(self.host and self.token)
 
     def index_for(self, logsource: str) -> str:
-        """Resuelve el indice de Splunk para un logsource del catalogo."""
+        """Resolve the Splunk index for a catalog logsource."""
         ls = (logsource or "").strip().lower()
         if ls in {"security", "wineventlog:security", "windows-security",
                   "xmlwineventlog:security"}:
@@ -73,7 +73,7 @@ class SplunkConfig:
         if ls in {"sysmon", "microsoft-windows-sysmon/operational",
                   "xmlwineventlog:microsoft-windows-sysmon/operational"}:
             return self.index_sysmon
-        # Desconocido: por defecto el indice de Windows (Sysmon) del despliegue.
+        # Unknown: default to the deployment's Windows (Sysmon) index.
         return self.index_sysmon
 
 
@@ -104,7 +104,7 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
     env = os.environ.get
     verify_raw = env("AIDVERSARY_SPLUNK_VERIFY", "true")
     verify: bool | str
-    # Permitir una ruta a un bundle CA, ademas de true/false.
+    # Allow a path to a CA bundle, in addition to true/false.
     if verify_raw.lower() in {"true", "false", "1", "0", "yes", "no"}:
         verify = _bool(verify_raw, True)
     else:

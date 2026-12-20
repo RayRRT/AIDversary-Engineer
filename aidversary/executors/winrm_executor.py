@@ -1,29 +1,29 @@
-"""Ejecutor por WinRM, sin instalar nada en los hosts (camino "sin agente",
-fase 1). Habla WinRM (5985/5986) desde el orquestador usando pywinrm.
+"""WinRM executor, without installing anything on the hosts ("agentless" path,
+phase 1). Speaks WinRM (5985/5986) from the orchestrator using pywinrm.
 
-No es un C2 ofensivo: no hay evasion de EDR ni ofuscacion. El objetivo es
-medir, y el cliente sabe que esto corre.
+It is not an offensive C2: there is no EDR evasion or obfuscation. The goal is
+to measure, and the client knows this is running.
 
-Correlacion del marcador
-------------------------
-pywinrm codifica el script en ``-EncodedCommand <base64>``, asi que el marcador
-NO aparece literal en la linea de comandos que ve Sysmon (queda dentro del
-base64). Ademas, los procesos hijo (p. ej. net.exe) nunca llevan el marcador en
-su propia linea. Para que el marcador sea correlacionable por BUSQUEDA DE TEXTO
-(sin depender de las extracciones de campo de la TA de Sysmon, que no siempre
-estan), el ejecutor:
+Marker correlation
+------------------
+pywinrm encodes the script in ``-EncodedCommand <base64>``, so the marker does
+NOT appear literally in the command line that Sysmon sees (it stays inside the
+base64). Moreover, child processes (e.g. net.exe) never carry the marker in
+their own line. So that the marker is correlatable by TEXT SEARCH
+(without depending on the field extractions of the Sysmon TA, which are not
+always present), the executor:
 
-  1. Codifica un script EXTERNO (absorbe todo el quoting complejo) que
-  2. relanza la tecnica en un PowerShell HIJO con ``-Command "<tecnica>"``.
+  1. Encodes an OUTER script (absorbs all the complex quoting) that
+  2. relaunches the technique in a CHILD PowerShell with ``-Command "<technique>"``.
 
-Asi la linea de comandos real del proceso hijo contiene el marcador literal
-(``aidversary-run:<run_id>``), y Sysmon lo registra en ``CommandLine``; los
-nietos (net.exe, etc.) lo heredan en ``ParentCommandLine``. Una busqueda por
-termino pleno del marcador encuentra todo el arbol del run, sin falsos
-negativos por codificacion ni por falta de extracciones de campo.
+This way the real command line of the child process contains the literal marker
+(``aidversary-run:<run_id>``), and Sysmon records it in ``CommandLine``; the
+grandchildren (net.exe, etc.) inherit it in ``ParentCommandLine``. A full-term
+search of the marker finds the whole run tree, without false
+negatives from encoding or from missing field extractions.
 
-pywinrm se importa de forma perezosa para que el camino simulado y las pruebas
-no dependan de el.
+pywinrm is imported lazily so that the simulated path and the tests
+do not depend on it.
 """
 from __future__ import annotations
 
@@ -42,16 +42,16 @@ class WinRMExecutor(Executor):
     def __init__(self, config: WinRMConfig) -> None:
         if not config.configured:
             raise ValueError(
-                "WinRM no configurado: define AIDVERSARY_WINRM_USER/PASSWORD en .env"
+                "WinRM not configured: set AIDVERSARY_WINRM_USER/PASSWORD in .env"
             )
         self.config = config
 
     def _session(self, host: str):
         try:
             import winrm  # type: ignore
-        except ImportError as exc:  # pragma: no cover - depende del entorno real
+        except ImportError as exc:  # pragma: no cover - depends on the real environment
             raise RuntimeError(
-                "Falta pywinrm. Instala las dependencias: pip install -r requirements.txt"
+                "pywinrm is missing. Install the dependencies: pip install -r requirements.txt"
             ) from exc
         endpoint = f"{self.config.scheme}://{host}:{self.config.port}/wsman"
         return winrm.Session(
@@ -62,24 +62,24 @@ class WinRMExecutor(Executor):
 
     @staticmethod
     def wrap_outer(run_id: str, script: str) -> str:
-        """Script externo que relanza ``script`` en un PowerShell hijo con el
-        marcador LITERAL en la linea de comandos, sin romper las comillas del
-        script.
+        """Outer script that relaunches ``script`` in a child PowerShell with the
+        LITERAL marker in the command line, without breaking the script's
+        quotes.
 
-        El hijo recibe un ``-Command`` que: (1) deja el marcador como cadena
-        literal (``aidversary-run:<run_id>``) -> Sysmon lo ve en CommandLine y los
-        hijos (net.exe) lo heredan en ParentCommandLine; (2) ejecuta la tecnica
-        decodificada de base64 como scriptblock, de modo que las comillas dobles
-        del script se conservan (el paso de argumentos nativo de PowerShell las
-        destrozaria si fueran literales en la linea de comandos). El codigo de
-        salida del hijo se propaga.
+        The child receives a ``-Command`` that: (1) leaves the marker as a literal
+        string (``aidversary-run:<run_id>``) -> Sysmon sees it in CommandLine and the
+        children (net.exe) inherit it in ParentCommandLine; (2) runs the technique
+        decoded from base64 as a scriptblock, so that the script's double quotes
+        are preserved (PowerShell's native argument passing would
+        destroy them if they were literal in the command line). The child's exit
+        code is propagated.
         """
         import base64 as _b64
         enc = _b64.b64encode(script.encode("utf-16-le")).decode("ascii")
         pwsh = r'"$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"'
-        # El comando interno solo usa comillas SIMPLES (sobreviven al paso de
-        # argumentos nativo); va en un here-string de comillas simples en el
-        # externo, asi no sufre expansion ni escapado.
+        # The inner command only uses SINGLE quotes (they survive native
+        # argument passing); it goes in a single-quoted here-string in the
+        # outer one, so it suffers no expansion or escaping.
         inner = (
             f"$null='aidversary-run:{run_id}'; "
             "& ([scriptblock]::Create("
@@ -100,11 +100,11 @@ class WinRMExecutor(Executor):
     def _run_ps(self, host: str, run_id: str, script: str, user: str) -> ExecResult:
         session = self._session(host)
         started = datetime.now(timezone.utc)
-        # Script externo codificado (absorbe el quoting); el marcador queda
-        # literal en la linea de comandos del PowerShell hijo.
+        # Encoded outer script (absorbs the quoting); the marker stays
+        # literal in the command line of the child PowerShell.
         outer = self.wrap_outer(run_id, script)
         b64 = base64.b64encode(outer.encode("utf-16-le")).decode("ascii")
-        try:  # pragma: no cover - requiere lab
+        try:  # pragma: no cover - requires lab
             result = session.run_cmd(
                 "powershell",
                 ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
@@ -112,16 +112,16 @@ class WinRMExecutor(Executor):
             )
         except Exception as exc:  # pragma: no cover
             ended = datetime.now(timezone.utc)
-            # Fallo de transporte: no se pudo ejecutar; no es medible.
+            # Transport failure: could not run; not measurable.
             return ExecResult(
                 run_id=run_id, command=script, user=user, pid=None, exit_code=-1,
                 stdout="", stdout_hash="", started_at=started, ended_at=ended,
-                error=f"fallo WinRM: {exc}",
+                error=f"WinRM failure: {exc}",
             )
         ended = datetime.now(timezone.utc)
         stdout = result.std_out.decode("utf-8", "replace") if result.std_out else ""
         stderr = result.std_err.decode("utf-8", "replace") if result.std_err else ""
-        # Heuristica de bloqueo: codigos tipicos de AppLocker/EDR o mensajes claros.
+        # Blocking heuristic: typical AppLocker/EDR codes or clear messages.
         blocked = _looks_blocked(result.status_code, stderr)
         return ExecResult(
             run_id=run_id, command=script, user=user, pid=None,
@@ -139,7 +139,7 @@ class WinRMExecutor(Executor):
         if not proc.cleanup:
             now = datetime.now(timezone.utc)
             return ExecResult(marker, "", user, None, 0, "", "", now, now)
-        # Ejecuta el paso de limpieza (no el comando principal).
+        # Run the cleanup step (not the main command).
         cleanup_script = render_command(proc, marker, script=proc.cleanup)
         return self._run_ps(host, marker, cleanup_script, user)
 

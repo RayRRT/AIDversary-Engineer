@@ -1,16 +1,16 @@
-"""Grafo de diseno del ejercicio (fase 2).
+"""Exercise design graph (phase 2).
 
-El encadenado del planificador se apoya en un modelo de estados: cada
-procedimiento *requiere* unos hechos y *produce* otros. Eso es un grafo
-bipartito hecho -> procedimiento -> hecho. Este modulo lo construye a partir del
-catalogo y responde preguntas deterministas:
+The planner's chaining relies on a state model: each procedure *requires* some
+facts and *produces* others. That is a bipartite graph fact -> procedure ->
+fact. This module builds it from the catalog and answers deterministic
+questions:
 
-  - ¿que procedimientos son alcanzables desde unos hechos sembrados?
-  - ¿cual es una ruta (cadena de ataque) hasta un hecho objetivo?
-  - exportar a Graphviz DOT y a Mermaid para inspeccion visual.
+  - which procedures are reachable from some seeded facts?
+  - what is a path (attack chain) to a target fact?
+  - export to Graphviz DOT and Mermaid for visual inspection.
 
-Sin IA: es analisis estatico del catalogo. Reproducible: mismas entradas, misma
-salida (orden estable por id).
+No AI: it is static analysis of the catalog. Reproducible: same inputs, same
+output (stable order by id).
 """
 from __future__ import annotations
 
@@ -26,25 +26,25 @@ class DesignGraph:
     procedures: tuple[Procedure, ...]
 
     def __post_init__(self) -> None:
-        # Indices deterministas (ordenados por id).
+        # Deterministic indices (ordered by id).
         self._procs = tuple(sorted(self.procedures, key=lambda p: p.id))
         self._by_provided: dict[Fact, list[Procedure]] = {}
         for p in self._procs:
             for f in p.provides:
                 self._by_provided.setdefault(f, []).append(p)
 
-    # -- alcanzabilidad ----------------------------------------------------
+    # -- reachability ------------------------------------------------------
 
     def reachable(self, seeded: Iterable[Fact]) -> tuple[list[Procedure], set[Fact]]:
-        """Cierre hacia delante: procedimientos ejecutables y hechos logrables
-        partiendo de ``seeded``, encadenando efectos. Determinista.
+        """Forward closure: runnable procedures and achievable facts starting
+        from ``seeded``, chaining effects. Deterministic.
 
-        Devuelve los procedimientos como lista ordenada por id (``Procedure`` no
-        es hasheable: tiene campos dict), y el conjunto de hechos alcanzados.
+        Returns the procedures as a list ordered by id (``Procedure`` is not
+        hashable: it has dict fields), and the set of reached facts.
         """
         facts: set[Fact] = set(seeded)
         reached: dict[str, Procedure] = {}
-        # Punto fijo: repetir pasadas hasta que una no admita ningun proc nuevo.
+        # Fixed point: repeat passes until one admits no new proc.
         while True:
             progressed = False
             for p in self._procs:
@@ -59,22 +59,22 @@ class DesignGraph:
         return sorted(reached.values(), key=lambda p: p.id), facts
 
     def unreachable(self, seeded: Iterable[Fact]) -> list[Procedure]:
-        """Procedimientos que nunca se podrian ejecutar desde los hechos dados
-        (les falta una precondicion que nadie produce). Util para detectar
-        huecos de catalogo o hechos que hay que sembrar."""
+        """Procedures that could never run from the given facts (they are
+        missing a precondition that nobody produces). Useful for spotting
+        catalog gaps or facts that need to be seeded."""
         reached, _ = self.reachable(seeded)
         reached_refs = {p.ref for p in reached}
         return sorted((p for p in self._procs if p.ref not in reached_refs),
                       key=lambda p: p.id)
 
     def path_to_fact(self, seeded: Iterable[Fact], goal: Fact) -> list[Procedure] | None:
-        """Una ruta (lista ordenada de procedimientos) que, ejecutada en orden
-        desde ``seeded``, produce ``goal``. BFS por el espacio de hechos; None si
-        es inalcanzable. La ruta es minima en numero de pasos."""
+        """A path (ordered list of procedures) that, run in order from
+        ``seeded``, produces ``goal``. BFS over the fact space; None if
+        unreachable. The path is minimal in number of steps."""
         start = frozenset(seeded)
         if goal in start:
             return []
-        # BFS sobre estados de hechos; cada arista aplica un procedimiento.
+        # BFS over fact states; each edge applies a procedure.
         queue: deque[tuple[frozenset[Fact], list[Procedure]]] = deque([(start, [])])
         seen: set[frozenset[Fact]] = {start}
         while queue:
@@ -93,10 +93,10 @@ class DesignGraph:
                     queue.append((new_facts, new_path))
         return None
 
-    # -- exportacion -------------------------------------------------------
+    # -- export ------------------------------------------------------------
 
     def to_dot(self, seeded: Iterable[Fact] | None = None) -> str:
-        """Graphviz DOT. Si se dan hechos sembrados, colorea lo alcanzable."""
+        """Graphviz DOT. If seeded facts are given, color what is reachable."""
         reached_refs: set[str] = set()
         if seeded is not None:
             reached, _ = self.reachable(seeded)
@@ -125,7 +125,7 @@ class DesignGraph:
         return "\n".join(lines)
 
     def to_mermaid(self, seeded: Iterable[Fact] | None = None) -> str:
-        """Diagrama Mermaid (flowchart LR) del mismo grafo."""
+        """Mermaid diagram (flowchart LR) of the same graph."""
         seeded_set = set(seeded or ())
         ids: dict[str, str] = {}
 

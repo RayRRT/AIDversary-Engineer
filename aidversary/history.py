@@ -1,22 +1,22 @@
-"""Modelo de historia (dashboard v2): evolucion de la cobertura en el tiempo.
+"""History model (dashboard v2): the evolution of coverage over time.
 
-El dashboard v1 (``dashboard.py``) es una foto fija de UN ejercicio. Este modulo
-reconstruye la PELICULA a partir del almacen real: cada run puntuado es una
-medicion fechada (``runs.ended_at``) con su resultado y TTD. De esa secuencia
-se derivan, de forma determinista y sin nada escrito a mano:
+Dashboard v1 (``dashboard.py``) is a still photo of ONE exercise. This module
+reconstructs the MOVIE from the real store: each scored run is a
+dated measurement (``runs.ended_at``) with its result and TTD. From that sequence
+the following are derived, deterministically and with nothing written by hand:
 
-  * **Burndown**: cuantas tecnicas estaban cubiertas / en gap en cada instante.
-  * **Transiciones**: cambios de resultado de una celda entre mediciones,
-    clasificados con honestidad (ver ``TransitionKind``).
+  * **Burndown**: how many techniques were covered / in a gap at each instant.
+  * **Transitions**: changes in a cell's result between measurements,
+    classified honestly (see ``TransitionKind``).
 
-Honestidad ante todo: el sistema NO afirma que un ``alertado -> registrado`` sea
-una regresion de deteccion. Puede serlo, o puede ser una CORRECCION de medicion
-(p.ej. una espera mas larga que deja de contar falsos positivos del wrapper).
-El codigo no puede saberlo solo, asi que lo marca ``REVISAR`` y lo deja al humano
-en vez de mentir. Solo afirma lo que es inequivoco: un cierre (gap -> cubierto).
+Honesty above all: the system does NOT claim that an ``alertado -> registrado`` is
+a detection regression. It may be, or it may be a measurement CORRECTION
+(e.g. a longer wait that stops counting false positives from the wrapper).
+The code cannot know on its own, so it marks it ``REVISAR`` and leaves it to the human
+instead of lying. It only asserts what is unequivocal: a closure (gap -> covered).
 
-Puro: no toca sqlite ni genera HTML. Se alimenta de dicts planos (lo que
-``Store.measurements`` devuelve) para poder probarse en aislamiento.
+Pure: it touches no sqlite and generates no HTML. It is fed flat dicts (what
+``Store.measurements`` returns) so it can be tested in isolation.
 """
 from __future__ import annotations
 
@@ -26,10 +26,10 @@ from datetime import datetime, timezone
 
 from .models import Result
 
-# Un resultado "cubre" si hay alerta o el control bloqueo. Debe coincidir con
-# coverage._COVERED_RESULTS para que v1 y v2 cuenten lo mismo.
+# A result "covers" if there is an alert or the control blocked. It must match
+# coverage._COVERED_RESULTS so that v1 and v2 count the same thing.
 _COVERED = {Result.ALERTED, Result.BLOCKED}
-# No cuenta para cobertura (ni exito ni fallo): fallo de ejecucion / sin medir.
+# Does not count toward coverage (neither success nor failure): execution failure / unmeasured.
 _NON_COUNTING = {Result.ERROR, Result.NOT_MEASURED}
 
 
@@ -58,13 +58,13 @@ def _as_result(value: object) -> Result:
 
 
 class TransitionKind(enum.Enum):
-    """Tipo de cambio de una celda entre dos mediciones consecutivas."""
+    """Type of change of a cell between two consecutive measurements."""
 
-    CIERRE = "cierre"       # gap (o telemetria sin cubrir) -> cubierto. El win.
-    REVISAR = "revisar"     # cubierto -> no cubierto. ¿Regresion o correccion? Humano.
-    REPARADO = "reparado"   # error/no medido -> ya medible (cuenta). Se desbloqueo.
-    REGRESION_MEDIBLE = "regresion_medible"  # medible -> error/no medido. Se rompio.
-    OTRO = "otro"           # cambio entre no-cubiertos (p.ej. registrado<->no_registrado).
+    CIERRE = "cierre"       # gap (or uncovered telemetry) -> covered. The win.
+    REVISAR = "revisar"     # covered -> not covered. Regression or correction? Human.
+    REPARADO = "reparado"   # error/unmeasured -> now measurable (counts). It got unblocked.
+    REGRESION_MEDIBLE = "regresion_medible"  # measurable -> error/unmeasured. It broke.
+    OTRO = "otro"           # change between non-covered ones (e.g. registrado<->no_registrado).
 
 
 def _classify(before: Result, after: Result) -> TransitionKind:
@@ -83,7 +83,7 @@ def _classify(before: Result, after: Result) -> TransitionKind:
 
 @dataclass(frozen=True)
 class MeasurementEvent:
-    """Una medicion fechada de una celda (tecnica x host x SIEM)."""
+    """A dated measurement of a cell (technique x host x SIEM)."""
 
     exercise: str
     technique_id: str
@@ -108,7 +108,7 @@ class MeasurementEvent:
 
 @dataclass(frozen=True)
 class Transition:
-    """Un cambio de resultado de una celda entre dos mediciones consecutivas."""
+    """A change in a cell's result between two consecutive measurements."""
 
     exercise: str
     technique_id: str
@@ -123,12 +123,12 @@ class Transition:
 
 @dataclass(frozen=True)
 class SnapshotPoint:
-    """Estado acumulado tras aplicar todas las mediciones hasta ``at``.
+    """Accumulated state after applying all measurements up to ``at``.
 
-    ``total`` son las celdas medidas conocidas hasta ese instante que cuentan
-    (ni error ni sin medir). Es un burndown operativo: NO aplica caducidad (TTL),
-    porque toda medicion estaba vigente cuando se hizo; la caducidad es un asunto
-    del estado ACTUAL, no de la historia.
+    ``total`` is the known measured cells up to that instant that count
+    (neither error nor unmeasured). It is an operational burndown: it does NOT apply expiry (TTL),
+    because every measurement was valid when it was made; expiry is a matter
+    of the CURRENT state, not of the history.
     """
 
     at: datetime | None
@@ -142,7 +142,7 @@ class SnapshotPoint:
 
 
 def events_from_rows(exercise: str, rows: list[dict]) -> list[MeasurementEvent]:
-    """Convierte las filas de ``Store.measurements`` en eventos tipados."""
+    """Convert the rows from ``Store.measurements`` into typed events."""
     events = [
         MeasurementEvent(
             exercise=exercise,
@@ -155,7 +155,7 @@ def events_from_rows(exercise: str, rows: list[dict]) -> list[MeasurementEvent]:
         )
         for row in rows
     ]
-    # Orden estable por tiempo; los sin fecha van al principio (mediciones viejas).
+    # Stable order by time; those without a date go first (old measurements).
     events.sort(key=lambda e: (e.at or datetime.min.replace(tzinfo=timezone.utc),
                                e.technique_id, e.host, e.siem))
     return events
@@ -163,7 +163,7 @@ def events_from_rows(exercise: str, rows: list[dict]) -> list[MeasurementEvent]:
 
 @dataclass(frozen=True)
 class History:
-    """La historia de un ejercicio: eventos ordenados y sus derivadas."""
+    """The history of an exercise: ordered events and their derivatives."""
 
     exercise: str
     events: tuple[MeasurementEvent, ...]
@@ -173,15 +173,15 @@ class History:
         return cls(exercise=exercise, events=tuple(events_from_rows(exercise, rows)))
 
     def current_cells(self) -> list[MeasurementEvent]:
-        """Ultima medicion por celda (la verdad del estado actual)."""
+        """Last measurement per cell (the truth of the current state)."""
         latest: dict[tuple, MeasurementEvent] = {}
         for e in self.events:
-            latest[e.key] = e  # eventos ya ordenados: el ultimo gana
+            latest[e.key] = e  # events already ordered: the last one wins
         return sorted(latest.values(),
                       key=lambda e: (e.technique_id, e.host, e.siem))
 
     def transitions(self) -> list[Transition]:
-        """Todos los cambios de resultado celda a celda, en orden temporal."""
+        """All cell-by-cell result changes, in temporal order."""
         last: dict[tuple, MeasurementEvent] = {}
         out: list[Transition] = []
         for e in self.events:
@@ -197,19 +197,19 @@ class History:
         return out
 
     def closures(self) -> list[Transition]:
-        """Solo los cierres inequivocos del bucle: gap -> cubierto."""
+        """Only the unequivocal loop closures: gap -> covered."""
         return [t for t in self.transitions() if t.kind is TransitionKind.CIERRE]
 
     def to_review(self) -> list[Transition]:
-        """Cambios a peor que un humano debe mirar (¿regresion o correccion?)."""
+        """Changes for the worse that a human must look at (regression or correction?)."""
         return [t for t in self.transitions()
                 if t.kind in (TransitionKind.REVISAR, TransitionKind.REGRESION_MEDIBLE)]
 
     def snapshots(self) -> list[SnapshotPoint]:
-        """Burndown: un punto por instante de medicion distinto, acumulativo."""
+        """Burndown: one point per distinct measurement instant, cumulative."""
         latest: dict[tuple, MeasurementEvent] = {}
         points: list[SnapshotPoint] = []
-        # Agrupa por instante para no emitir puntos intermedios dentro de un run.
+        # Group by instant so as not to emit intermediate points within a run.
         order: list[datetime | None] = []
         by_time: dict[object, list[MeasurementEvent]] = {}
         for e in self.events:

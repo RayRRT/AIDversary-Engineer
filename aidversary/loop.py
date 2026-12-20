@@ -1,11 +1,11 @@
-"""Bucle de emulacion continua: la maquina de estados de ocho pasos.
+"""Continuous emulation loop: the eight-step state machine.
 
-Cada vuelta recorre: Seleccionar, Pre-vuelo, Ejecutar, Limpiar, Esperar,
-Consultar, Puntuar, Decidir. Un ``Run`` avanza por ellos y cada transicion
-queda en la traza, de modo que un fallo a mitad no pierde la evidencia.
+Each turn runs through: Select, Pre-flight, Execute, Clean, Wait, Query, Score,
+Decide. A ``Run`` advances through them and every transition is recorded in the
+trace, so a failure midway does not lose the evidence.
 
-Los ocho pasos son deterministas. En fase 1 no hay IA: el planificador usa su
-formula fija y los agentes no intervienen.
+The eight steps are deterministic. In phase 1 there is no AI: the planner uses
+its fixed formula and the agents do not intervene.
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from .trace import AuditTrace
 
 
 class KillSwitchEngaged(Exception):
-    """Se lanza cuando el bucle se detiene por el kill switch."""
+    """Raised when the loop stops because of the kill switch."""
 
 
 @dataclass
@@ -70,8 +70,8 @@ class EmulationLoop:
         campaign: str = "validacion-fase1",
         method_rule_names: frozenset[str] = frozenset(),
     ) -> None:
-        # Reglas de metodo (mecanismo de entrega): el scorer no las cuenta como
-        # cobertura de tecnica. Vacio => comportamiento previo.
+        # Method rules (delivery mechanism): the scorer does not count them as
+        # technique coverage. Empty => previous behavior.
         self.method_rule_names = frozenset(method_rule_names)
         self.scope = scope
         self.signing_key = signing_key
@@ -90,7 +90,7 @@ class EmulationLoop:
         self.campaign = campaign
         self.planner = Planner(self.procs, scope)
 
-    # -- utilidades de traza ----------------------------------------------
+    # -- trace helpers -----------------------------------------------------
 
     def _trace(self, actor: str, event: str, data: dict, priority: str = "normal") -> None:
         self.trace.append(
@@ -99,7 +99,7 @@ class EmulationLoop:
         )
 
     def _check_kill_switch(self, step: str) -> None:
-        """Fail-closed: se comprueba ANTES de cada paso. Si esta puesto, para."""
+        """Fail-closed: checked BEFORE each step. If engaged, it stops."""
         if self.kill_switch.is_engaged:
             st = self.kill_switch.status()
             self._trace("kill-switch", "kill_switch_stop",
@@ -107,7 +107,7 @@ class EmulationLoop:
                          "who": st.who}, priority="high")
             raise KillSwitchEngaged(st.reason)
 
-    # -- el bucle ----------------------------------------------------------
+    # -- the loop ----------------------------------------------------------
 
     def run(self, max_steps: int = 100) -> LoopResult:
         result = LoopResult(exercise=self.scope.exercise, scope_hash=self.scope.hash)
@@ -123,7 +123,7 @@ class EmulationLoop:
 
         try:
             for _ in range(max_steps):
-                # Paso 1: Seleccionar.
+                # Step 1: Select.
                 self._check_kill_switch("seleccionar")
                 proc = self.planner.select_next(state)
                 if proc is None:
@@ -156,7 +156,7 @@ class EmulationLoop:
             campaign=self.campaign, tenant=self.scope.client, status="created",
         )
 
-        # Paso 2: Pre-vuelo. Guardarrail (capa proxy de acciones + re-chequeo).
+        # Step 2: Pre-flight. Guardrail (action proxy layer + re-check).
         self._check_kill_switch("pre-vuelo")
         action = Action.from_procedure(proc, host, host_ip, layer="action_proxy")
         decision = evaluate(
@@ -178,7 +178,7 @@ class EmulationLoop:
                 time_to_detection_seconds=None, denied=True, denial_reason=decision.reason,
             )
 
-        # Paso 3: Ejecutar.
+        # Step 3: Execute.
         self._check_kill_switch("ejecutar")
         exec_result = self.executor.run(proc, host, marker, self.default_user)
         run.command = exec_result.command
@@ -196,7 +196,7 @@ class EmulationLoop:
             "marker": marker,
         })
 
-        # Paso 4: Limpiar.
+        # Step 4: Clean.
         clean = self.executor.cleanup(proc, host, marker, self.default_user)
         if clean.failed:
             dirty.add(host)
@@ -210,15 +210,15 @@ class EmulationLoop:
             self.store.save_run(run)
             self._trace("ejecutor", "cleanup_ok", {"procedure": proc.ref, "host": host})
 
-        # Paso 5: Esperar (espera adaptativa calibrada con el retraso de ingesta).
+        # Step 5: Wait (adaptive wait calibrated with the ingest lag).
         lag = self.siem.ingest_lag(proc.telemetry[0].logsource if proc.telemetry else "main")
         self._wait(lag)
 
-        # Paso 6: Consultar (dos preguntas distintas al SIEM).
-        # Ventana ESTRECHA para telemetria (los eventos de proceso se indexan
-        # rapido; una ventana amplia abriria la puerta a falsos positivos en la
-        # telemetria correlacionada por ventana, p. ej. 4769 sin marcador).
-        # Ventana AMPLIA para alertas (una notable puede saltar minutos despues).
+        # Step 6: Query (two distinct questions to the SIEM).
+        # NARROW window for telemetry (process events are indexed quickly; a
+        # wide window would open the door to false positives in telemetry
+        # correlated by window, e.g. 4769 without a marker).
+        # WIDE window for alerts (a notable can fire minutes later).
         telem_window = self._window(exec_result.started_at, exec_result.ended_at, lag,
                                     forward=min(self.wait_max_seconds, 120.0))
         alert_window = self._window(exec_result.started_at, exec_result.ended_at, lag,
@@ -226,13 +226,13 @@ class EmulationLoop:
         telem_events, alerts, siem_error = self._query(
             proc, telem_window, alert_window, host, marker, run)
 
-        # Paso 7: Puntuar.
+        # Step 7: Score.
         rule_matches = 0
         if telem_events and not alerts and self.siem.capabilities.supports_rule_test \
                 and proc.expected_detections:
-            # Llego telemetria pero no alerto: ¿coincidiria una regla CONOCIDA
-            # con nuestra actividad? Se prueba la regla REAL por su nombre, no la
-            # consulta de telemetria (eso daria un 'detectado' falso).
+            # Telemetry arrived but it did not alert: would a KNOWN rule match
+            # our activity? We test the REAL rule by its name, not the telemetry
+            # query (that would give a false 'detectado').
             for det in proc.expected_detections:
                 try:
                     rule_matches += self.siem.test_detection(
@@ -259,7 +259,7 @@ class EmulationLoop:
         run.status = "scored"
         self.store.save_run(run)
 
-        # Paso 8: Decidir (actualizar el estado con evidencia determinista).
+        # Step 8: Decide (update the state with deterministic evidence).
         new_facts: list = []
         if not exec_result.failed and not exec_result.blocked:
             new_facts = state.record_success(proc)
@@ -307,14 +307,14 @@ class EmulationLoop:
                     event_count=len(alerts),
                     evidence_ids=tuple(a.rule for a in alerts),
                 ))
-        except Exception as exc:  # el SIEM no respondio: resultado "no medido"
+        except Exception as exc:  # the SIEM did not respond: "no_medido" result
             siem_error = True
             self._trace("conector", "siem_error",
                         {"procedure": proc.ref, "error": str(exc)[:300]}, priority="high")
         return telem_events, alerts, siem_error
 
     def _wait(self, lag: float) -> None:
-        # Espera adaptativa: minimo fijo, o el retraso de ingesta medido, con tope.
+        # Adaptive wait: fixed minimum, or the measured ingest lag, capped.
         delay = max(self.wait_min_seconds, min(lag, self.wait_max_seconds))
         if delay > 0:
             time.sleep(delay)
@@ -323,9 +323,9 @@ class EmulationLoop:
                 forward: float | None = None) -> TimeWindow:
         start = start or datetime.now(timezone.utc)
         end = end or datetime.now(timezone.utc)
-        # La ventana usa el reloj del host y amplia hacia delante por el retraso
-        # de ingesta mas un margen (``forward``), distinto para telemetria
-        # (estrecho) y alertas (amplio).
+        # The window uses the host clock and extends forward by the ingest lag
+        # plus a margin (``forward``), different for telemetry (narrow) and
+        # alerts (wide).
         if forward is None:
             forward = self.wait_max_seconds
         return TimeWindow(
@@ -334,8 +334,8 @@ class EmulationLoop:
         )
 
     def _host_ip(self, host: str) -> str | None:
-        # En fase 1 el mapeo host->IP esta en el alcance (allowed_hosts por nombre).
-        # Si el nombre es una IP, se usa tal cual.
+        # In phase 1 the host->IP mapping is in the scope (allowed_hosts by name).
+        # If the name is an IP, it is used as-is.
         import ipaddress
         try:
             ipaddress.ip_address(host)

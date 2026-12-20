@@ -1,13 +1,13 @@
-"""Dashboard v1 (fase 2): informe HTML estatico y autocontenido.
+"""Dashboard v1 (phase 2): static, self-contained HTML report.
 
-Fase 1 era solo consola. Fase 2 anade una primera lectura visual. Para que sea
-robusto, auditable y sin infraestructura, se genera un unico fichero HTML con
-CSS en linea (sin servidor, sin dependencias, sin red). Se abre en el navegador
-o se adjunta a un informe.
+Phase 1 was console only. Phase 2 adds a first visual read. To make it
+robust, auditable and infrastructure-free, a single HTML file is generated with
+inline CSS (no server, no dependencies, no network). It is opened in the browser
+or attached to a report.
 
-Todo se deriva del almacen (cobertura con caducidad, ultimos runs, TTD) y de la
-traza (integridad de la cadena). Nada se escribe a mano. Determinista salvo la
-marca de tiempo de generacion, que se inyecta en las pruebas.
+Everything is derived from the store (coverage with expiry, latest runs, TTD) and from the
+trace (chain integrity). Nothing is written by hand. Deterministic except for the
+generation timestamp, which is injected in the tests.
 """
 from __future__ import annotations
 
@@ -55,14 +55,14 @@ def render_dashboard(
     generated_at: datetime | None = None,
     title: str = "AIDversary Engineer",
 ) -> str:
-    """Devuelve el HTML completo del dashboard.
+    """Return the complete dashboard HTML.
 
-    ``runs`` es una lista de dicts por run reciente: technique_id, host, result,
-    ttd, last_tested. ``report`` es el informe de cobertura con caducidad.
+    ``runs`` is a list of dicts per recent run: technique_id, host, result,
+    ttd, last_tested. ``report`` is the coverage report with expiry.
     """
     now = generated_at or report.generated_at or datetime.now(timezone.utc)
 
-    # -- tabla de cobertura por tecnica/host ------------------------------
+    # -- coverage table by technique/host ------------------------------
     cov_rows = []
     for c in report.cells:
         color = _STATUS_COLOR.get(c.status, "#6e7781")
@@ -74,18 +74,18 @@ def render_dashboard(
             f'<td><span class="pill" style="background:{color}">{_esc(c.status)}</span></td>'
             f"<td>{_esc(c.result.value)}</td><td>{ttd}</td><td>{age}</td></tr>"
         )
-    cov_table = "\n".join(cov_rows) or '<tr><td colspan="7">sin datos</td></tr>'
+    cov_table = "\n".join(cov_rows) or '<tr><td colspan="7">no data</td></tr>'
 
-    # -- celdas a re-probar (expiradas o con gap) -------------------------
+    # -- cells to re-test (expired or with a gap) -------------------------
     stale_rows = []
     for c in report.stale_cells():
         stale_rows.append(
             f"<li><b>{_esc(c.technique_id)}</b> en {_esc(c.host)} "
             f"({_esc(c.status)})</li>"
         )
-    stale_list = "\n".join(stale_rows) or "<li>nada pendiente de re-probar</li>"
+    stale_list = "\n".join(stale_rows) or "<li>nothing pending re-test</li>"
 
-    # -- runs recientes ---------------------------------------------------
+    # -- recent runs ---------------------------------------------------
     run_rows = []
     for r in runs:
         rc = _RESULT_COLOR.get(str(r.get("result")), "#6e7781")
@@ -95,20 +95,20 @@ def render_dashboard(
             f'<td><span class="pill" style="background:{rc}">{_esc(r.get("result"))}</span></td>'
             f"<td>{ttd}</td><td>{_esc(r.get('last_tested') or '-')}</td></tr>"
         )
-    run_table = "\n".join(run_rows) or '<tr><td colspan="5">sin runs</td></tr>'
+    run_table = "\n".join(run_rows) or '<tr><td colspan="5">no runs</td></tr>'
 
     trace_badge = (
-        '<span class="pill" style="background:#1a7f37">cadena integra</span>'
+        '<span class="pill" style="background:#1a7f37">chain intact</span>'
         if trace_ok else
-        '<span class="pill" style="background:#cf222e">CADENA ROTA</span>'
+        '<span class="pill" style="background:#cf222e">CHAIN BROKEN</span>'
     )
 
     return f"""<!DOCTYPE html>
-<html lang="es">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{_esc(title)} — {_esc(report.exercise)}</title>
+<title>{_esc(title)} &mdash; {_esc(report.exercise)}</title>
 <style>
   :root {{ color-scheme: light dark; }}
   body {{ font-family: -apple-system, Segoe UI, Helvetica, Arial, sans-serif;
@@ -142,41 +142,41 @@ def render_dashboard(
 <body>
 <header>
   <h1>{_esc(title)}</h1>
-  <div class="sub">Ejercicio <b>{_esc(report.exercise)}</b> ·
-     generado {_esc(now.isoformat(timespec="seconds"))} · TTL {report.ttl_days} d ·
+  <div class="sub">Exercise <b>{_esc(report.exercise)}</b> &middot;
+     generated {_esc(now.isoformat(timespec="seconds"))} &middot; TTL {report.ttl_days} d &middot;
      {trace_badge}</div>
 </header>
 <main>
   <div class="cards">
     <div class="card"><div class="n">{report.covered}/{report.total}</div>
-       <div class="l">celdas cubiertas</div></div>
+       <div class="l">cells covered</div></div>
     <div class="card"><div class="n">{report.expired}</div>
-       <div class="l">expiradas</div></div>
+       <div class="l">expired</div></div>
     <div class="card"><div class="n">{report.gaps}</div>
-       <div class="l">gaps reales</div></div>
-    <div class="card" style="flex:1"><div class="l">cobertura vigente</div>
+       <div class="l">real gaps</div></div>
+    <div class="card" style="flex:1"><div class="l">current coverage</div>
        {_bar(report.coverage_ratio)}</div>
   </div>
 
-  <h2>Cobertura por tecnica (ultimo resultado, con caducidad)</h2>
+  <h2>Coverage by technique (last result, with expiry)</h2>
   <table>
-    <tr><th>Tecnica</th><th>Host</th><th>SIEM</th><th>Estado</th>
-        <th>Resultado</th><th>TTD</th><th>Edad</th></tr>
+    <tr><th>Technique</th><th>Host</th><th>SIEM</th><th>Status</th>
+        <th>Result</th><th>TTD</th><th>Age</th></tr>
     {cov_table}
   </table>
 
-  <h2>Pendiente de re-probar</h2>
+  <h2>Pending re-test</h2>
   <ul>{stale_list}</ul>
 
-  <h2>Runs recientes</h2>
+  <h2>Recent runs</h2>
   <table>
-    <tr><th>Tecnica</th><th>Host</th><th>Resultado</th><th>TTD</th><th>Cuando</th></tr>
+    <tr><th>Technique</th><th>Host</th><th>Result</th><th>TTD</th><th>When</th></tr>
     {run_table}
   </table>
 </main>
 <footer>
-  Integridad de la traza: {_esc(trace_detail)} ·
-  AIDversary Engineer — dashboard v1 (estatico, sin red).
+  Trace integrity: {_esc(trace_detail)} &middot;
+  AIDversary Engineer &mdash; dashboard v1 (static, no network).
 </footer>
 </body>
 </html>"""

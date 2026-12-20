@@ -1,9 +1,9 @@
-"""El bucle no debe fabricar 'detectado' a partir de la telemetria.
+"""The loop must not fabricate 'detectado' out of the telemetry.
 
-Antes, cuando llegaba telemetria sin alerta y la tecnica tenia detecciones
-esperadas, el bucle probaba la PROPIA consulta de telemetria como si fuera la
-regla -> contaba los mismos eventos -> 'detectado' falso. Ahora se prueba la
-regla REAL por su nombre; si no existe, el resultado honesto es 'registrado'.
+Before, when telemetry arrived with no alert and the technique had expected
+detections, the loop tested the telemetry query ITSELF as if it were the rule
+-> it counted the same events -> a false 'detectado'. Now the REAL rule is
+tested by its name; if it does not exist, the honest result is 'registrado'.
 """
 from aidversary.catalog import load_catalog
 from aidversary.executors.simulated import SimulatedExecutor
@@ -17,8 +17,8 @@ KEY = "clave-de-prueba-solo-para-tests"
 
 def test_telemetry_without_known_rule_is_registrado_not_detectado(scope, tmp_path):
     catalog = load_catalog("catalog/procedures")
-    siem = SimulatedSiem()  # sin reglas registradas -> test_detection devuelve 0
-    # T1059.001 tiene expected_detections; forzamos telemetria SIN alerta.
+    siem = SimulatedSiem()  # no registered rules -> test_detection returns 0
+    # T1059.001 has expected_detections; we force telemetry WITHOUT an alert.
     outcomes = {"T1059.001": {"telemetry": True, "alert": False, "blocked": False}}
     executor = SimulatedExecutor(siem, outcomes=outcomes)
     loop = EmulationLoop(
@@ -28,5 +28,5 @@ def test_telemetry_without_known_rule_is_registrado_not_detectado(scope, tmp_pat
     )
     result = loop.run()
     by_tech = {r.technique_id: r.result for r in result.reports}
-    # Llego telemetria, nadie alerto y no hay regla real -> registrado (no detectado).
+    # Telemetry arrived, nobody alerted and there is no real rule -> registrado (not detectado).
     assert by_tech["T1059.001"] == "registrado"

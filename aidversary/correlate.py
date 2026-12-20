@@ -1,12 +1,12 @@
-"""Correlacion y deconfliccion de alertas en incidentes (fase 4).
+"""Correlation and deconfliction of alerts into incidents (phase 4).
 
-El agente SOC necesita ver bosque, no arboles: muchos runs sueltos se agrupan en
-*incidentes* cuando ocurren en el mismo host, encadenados en el tiempo. Esto es
-determinista (agrupacion por host + ventana temporal), no criterio de un modelo.
+The SOC agent needs to see the forest, not the trees: many loose runs are
+grouped into *incidents* when they happen on the same host, chained in time.
+This is deterministic (grouping by host + time window), not a model's judgment.
 
-Un incidente resume: host, cadena de tecnicas en orden, si alguna alerto, la
-severidad maxima y el tiempo hasta la primera deteccion. El agente SOC
-(``agents/soc.py``) lo convierte en un triaje legible.
+An incident summarizes: host, chain of techniques in order, whether any alerted,
+the maximum severity and the time to the first detection. The SOC agent
+(``agents/soc.py``) turns it into a readable triage.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ _SEVERITY_RANK = {"": 0, "info": 1, "low": 2, "medium": 3, "high": 4, "critical"
 
 @dataclass(frozen=True)
 class CorrelationEvent:
-    """Un evento a correlacionar (derivado de un run + su puntuacion)."""
+    """An event to correlate (derived from a run + its score)."""
 
     host: str
     technique_id: str
@@ -54,9 +54,9 @@ class Incident:
 def correlate(
     events: list[CorrelationEvent], *, gap_seconds: float = 900.0,
 ) -> list[Incident]:
-    """Agrupa eventos del mismo host separados por <= ``gap_seconds`` en un
-    incidente. Determinista: ordena por (host, tiempo). La cadena de tecnicas
-    conserva el orden temporal."""
+    """Group events on the same host separated by <= ``gap_seconds`` into an
+    incident. Deterministic: ordered by (host, time). The chain of techniques
+    preserves the time order."""
     incidents: list[Incident] = []
     by_host: dict[str, list[CorrelationEvent]] = {}
     for ev in events:

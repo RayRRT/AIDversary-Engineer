@@ -1,8 +1,8 @@
-"""Pruebas de la logica de consultas de Splunk (sin red).
+"""Tests of the Splunk query logic (offline).
 
-Blindan la correlacion contra falsos positivos / negativos: termino pleno del
-marcador, host tolerante a FQDN, indice del despliegue y modo ventana cuando el
-evento no lleva marcador.
+They harden correlation against false positives / negatives: full-text marker
+term, FQDN-tolerant host, the deployment index and window mode when the event
+carries no marker.
 """
 from datetime import datetime, timezone
 
@@ -28,7 +28,7 @@ def test_host_clause_ip_exact():
 
 
 def test_host_clause_name_tolerates_fqdn():
-    # Nombre corto casa exacto y como FQDN (dominio detras), no prefijos sueltos.
+    # Short name matches exactly and as an FQDN (domain after it), not loose prefixes.
     c = host_clause("evildev")
     assert 'host="evildev"' in c and 'host="evildev.*"' in c
     assert c.startswith("(") and " OR " in c
@@ -55,24 +55,24 @@ def test_build_telemetry_substitutes_index_host_marker():
 
 
 def test_build_telemetry_generic_fallback_has_all_bounds():
-    # Sin consulta nativa: genera una generica acotada por indice, host, EID y marcador.
+    # Without a native query: generates a generic one bounded by index, host, EID and marker.
     spl = build_telemetry_spl(None, index="win", host="h", marker="M", event_id=1)
     assert "index=win" in spl and "EventCode=1" in spl
     assert '"M"' in spl and 'host="h"' in spl
 
 
 def test_window_correlated_query_keeps_no_marker():
-    # Si la consulta nativa no tiene {marker} (p. ej. 4769), no se inyecta marcador:
-    # la correlacion es por ventana + atributo, no por marcador imposible.
+    # If the native query has no {marker} (e.g. 4769), no marker is injected:
+    # correlation is by window + attribute, not by an impossible marker.
     spl = build_telemetry_spl(
         'search index={index} EventCode=4769 Ticket_Encryption_Type=0x17',
         index="win", host="evildc1", marker="M", event_id=4769)
-    assert "M" not in spl.replace("EventCode", "")  # el marcador no aparece
+    assert "M" not in spl.replace("EventCode", "")  # the marker does not appear
     assert "EventCode=4769" in spl and "0x17" in spl
 
 
 def test_host_ip_substitution_for_markerless_query():
-    # Un 4769 (sin marcador) se correlaciona por IP del solicitante via {host_ip}.
+    # A 4769 (no marker) is correlated by the requester IP via {host_ip}.
     spl = build_telemetry_spl(
         'search index={index} EventCode=4769 "{host_ip}"',
         index="win", host="evildev", marker="M", event_id=4769,
@@ -90,10 +90,10 @@ def test_build_alerts_spl_correlates_by_marker_or_ip():
     spl = build_alerts_spl("aidversary_alerts", host="evildev",
                            host_ip="192.168.1.168", marker="MARK")
     assert "index=aidversary_alerts" in spl and "index=notable" in spl
-    # Correlacion por marcador (proceso) O por IP origen (4769 sin marcador).
+    # Correlation by marker (process) OR by source IP (4769 with no marker).
     assert '"MARK"' in spl and '"192.168.1.168"' in spl and " OR " in spl
-    # TTD real (indextime). El dedupe se hace en Python (no en la SPL) para no
-    # depender del tratamiento de nulos de `| dedup`.
+    # Real TTD (indextime). The dedupe happens in Python (not in the SPL) so as
+    # not to depend on how `| dedup` handles nulls.
     assert "alert_epoch=_indextime" in spl
     assert "| dedup" not in spl
 
@@ -101,7 +101,7 @@ def test_build_alerts_spl_correlates_by_marker_or_ip():
 def test_build_alerts_spl_marker_only_when_no_ip():
     spl = build_alerts_spl("ix", host="h", host_ip="", marker="MARK")
     assert '"MARK"' in spl
-    # Sin IP resuelta, solo correlaciona por marcador (no abre por IP vacia).
+    # With no resolved IP, it correlates only by marker (it does not open on an empty IP).
     assert '""' not in spl
 
 
@@ -111,25 +111,25 @@ def test_fetch_alerts_dedupes_and_uses_indextime_for_ttd():
 
     cfg = _cfg(host="dc", token="t")
     conn = SplunkConnector(cfg)
-    # Filas simuladas: 3 del mismo acierto de proceso (regla+marcador, sin ip) y
-    # 1 de Kerberoasting (sin marcador, con ip). alert_epoch = indextime (mas
-    # tarde que _time) -> el TTD debe salir del indextime, no del _time.
+    # Simulated rows: 3 from the same process hit (rule+marker, no ip) and
+    # 1 from Kerberoasting (no marker, with ip). alert_epoch = indextime (later
+    # than _time) -> the TTD must come from the indextime, not the _time.
     conn._export_search = lambda spl, window: [
-        {"_time": "1000", "alert_epoch": "1090", "rule_name": "R proceso",
+        {"_time": "1000", "alert_epoch": "1090", "rule_name": "R process",
          "aidv_marker": "MARK", "src_ip": ""},
-        {"_time": "1000", "alert_epoch": "1120", "rule_name": "R proceso",
+        {"_time": "1000", "alert_epoch": "1120", "rule_name": "R process",
          "aidv_marker": "MARK", "src_ip": ""},
         {"_time": "1005", "alert_epoch": "1100", "rule_name": "R 4769",
          "aidv_marker": "", "src_ip": "192.168.1.168"},
     ]
     now = datetime.now(timezone.utc)
     hits = conn.fetch_alerts(TimeWindow(now, now), "evildev", "MARK")
-    # Dedupe: 2 aciertos distintos (no 3).
+    # Dedupe: 2 distinct hits (not 3).
     assert len(hits) == 2
     rules = {h.rule for h in hits}
-    assert rules == {"R proceso", "R 4769"}
-    # alert_time viene del indextime (epoch 1090/1100), no del _time (1000).
-    proc = next(h for h in hits if h.rule == "R proceso")
+    assert rules == {"R process", "R 4769"}
+    # alert_time comes from the indextime (epoch 1090/1100), not the _time (1000).
+    proc = next(h for h in hits if h.rule == "R process")
     assert int(proc.alert_time.timestamp()) == 1090
 
 
@@ -137,6 +137,6 @@ def test_index_for_maps_logsource():
     cfg = _cfg(index_sysmon="win_sys", index_security="win_sec")
     assert cfg.index_for("sysmon") == "win_sys"
     assert cfg.index_for("security") == "win_sec"
-    # Desconocido -> indice de Windows por defecto (no vacio, no revienta).
-    assert cfg.index_for("loquesea") == "win_sys"
+    # Unknown -> default Windows index (not empty, does not blow up).
+    assert cfg.index_for("whatever") == "win_sys"
     assert cfg.index_for("") == "win_sys"

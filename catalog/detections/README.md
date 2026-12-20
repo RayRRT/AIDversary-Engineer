@@ -1,49 +1,49 @@
-# Detecciones públicas importables (Sigma / ESCU)
+# Importable public detections (Sigma / ESCU)
 
-Este directorio es donde se dejan **reglas de detección en formato Sigma** para
-reutilizarlas. AIDversary las convierte, de forma determinista y sin IA, a SPL
-apta para el despliegue real con `python -m aidversary detections import`.
+This directory is where you drop **detection rules in Sigma format** to reuse
+them. AIDversary converts them, deterministically and without AI, into SPL fit
+for the real deployment with `python -m aidversary detections import`.
 
-## Qué poner aquí
+## What to put here
 
-- Reglas de **Sigma** (`SigmaHQ/sigma`, `rules/windows/...`), bajo la licencia
-  de Sigma (Detection Rule License). Descárgalas tú; no se versionan en este repo
-  para no mezclar licencias.
-- Detecciones de **Splunk ESCU** reexpresadas como Sigma, o cualquier regla
-  propia en el mismo formato.
+- **Sigma** rules (`SigmaHQ/sigma`, `rules/windows/...`), under the Sigma license
+  (Detection Rule License). Download them yourself; they are not versioned in
+  this repo so as not to mix licenses.
+- **Splunk ESCU** detections re-expressed as Sigma, or any rule of your own in
+  the same format.
 
-Solo los `*.yml` / `*.yaml` de este directorio se leen.
+Only the `*.yml` / `*.yaml` files in this directory are read.
 
-## El detalle que importa: el perfil de campos
+## The detail that matters: the field profile
 
-Las reglas Sigma públicas están escritas contra **campos normalizados**
-(`Image`, `CommandLine`, ...). En este lab Sysmon entra como `XmlWinEventLog`
-**genérico, sin la TA**, así que esos campos **no existen** y una conversión
-estándar no casaría nada. Por eso el conversor aplica un *perfil*:
+Public Sigma rules are written against **normalized fields** (`Image`,
+`CommandLine`, ...). In this lab Sysmon arrives as a **generic `XmlWinEventLog`,
+without the TA**, so those fields **do not exist** and a standard conversion
+would match nothing. That is why the converter applies a *profile*:
 
-- `--profile rawtext` (por defecto): degrada cada selector de campo a un
-  **término de texto pleno** sobre el índice `wineventlog`. Es lo que casa en
-  este lab hoy. `EventID` sí se traduce a `EventCode=N`.
-- `--profile cim`: emite SPL basada en campos (para el día que instales la TA de
-  Sysmon / CIM). Es el *seam* hacia pySigma.
+- `--profile rawtext` (default): degrades each field selector to a **full-text
+  term** over the `wineventlog` index. It is what matches in this lab today.
+  `EventID` is translated to `EventCode=N`.
+- `--profile cim`: emits field-based SPL (for the day you install the Sysmon TA /
+  CIM). It is the *seam* toward pySigma.
 
-## Uso
+## Usage
 
 ```bash
-# Ver la SPL que produciría cada regla para el lab
+# See the SPL each rule would produce for the lab
 python -m aidversary detections import --dir catalog/detections --profile rawtext
 
-# Qué técnicas del catálogo ya tienen regla pública y cuáles son gaps
+# Which catalog techniques already have a public rule and which are gaps
 python -m aidversary detections coverage --dir catalog/detections
 ```
 
-## Subconjunto de Sigma soportado
+## Supported Sigma subset
 
-`condition`: `and` / `or` / `not`, paréntesis, y los cuantificadores
-`1 of sel*` / `all of sel*` / `all of them`. Modificadores de campo:
-`contains`, `startswith`, `endswith`, `all` e igualdad simple. Lo que quede
-fuera **no se convierte en silencio**: se reporta con su motivo en la salida.
+`condition`: `and` / `or` / `not`, parentheses, and the quantifiers
+`1 of sel*` / `all of sel*` / `all of them`. Field modifiers: `contains`,
+`startswith`, `endswith`, `all` and simple equality. Anything left outside **is
+not converted silently**: it is reported with its reason in the output.
 
-Los dos ficheros `example_*.yml` son ejemplos **sintéticos de autoría propia**
-(no copiados de fuentes públicas), solo para que el comando tenga algo que
-convertir sin que tengas que descargar nada.
+The two `example_*.yml` files are **synthetic, self-authored** examples (not
+copied from public sources), only so the command has something to convert
+without your having to download anything.

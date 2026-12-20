@@ -1,9 +1,9 @@
-"""Importacion determinista de deteccion publica (Sigma) -> SPL del lab.
+"""Deterministic import of public detections (Sigma) -> lab SPL.
 
-Especifica el subconjunto soportado, la degradacion a texto pleno del perfil
-rawtext (clave para este lab sin TA de Sysmon), la SPL basada en campos del
-perfil cim, los fallos honestos ante lo no soportado, y la cobertura del
-catalogo por reglas publicas.
+Specifies the supported subset, the full-text degradation of the rawtext
+profile (key for this lab with no Sysmon TA), the field-based SPL of the cim
+profile, the honest failures on anything unsupported, and the catalog coverage
+by public rules.
 """
 import textwrap
 
@@ -48,7 +48,7 @@ PROC_DISC = """\
 def test_technique_from_tag_handles_sub_techniques():
     assert technique_from_tag("attack.t1558.003") == "T1558.003"
     assert technique_from_tag("attack.t1057") == "T1057"
-    # No son tecnicas: tacticas y grupos se ignoran.
+    # These are not techniques: tactics and groups are ignored.
     assert technique_from_tag("attack.discovery") is None
     assert technique_from_tag("attack.g0016") is None
 
@@ -64,12 +64,12 @@ def test_parse_extracts_techniques_and_blocks():
 def test_rawtext_degrades_fields_to_fulltext_terms():
     rule = _rule(PROC_DISC)
     spl = to_splunk(rule, RAWTEXT_WINEVENTLOG)
-    # Indice del lab, EventID -> EventCode, y el campo Image|endswith degrada a
-    # un termino de texto pleno con el comodin recortado.
+    # Lab index, EventID -> EventCode, and the Image|endswith field degrades to
+    # a full-text term with the wildcard trimmed.
     assert spl.startswith("search index=wineventlog ")
     assert "EventCode=1" in spl
     assert '"tasklist.exe"' in spl
-    # Nada de nombres de campo (no existen sin la TA) ni marcador.
+    # No field names (they do not exist without the TA) and no marker.
     assert "Image" not in spl
     assert "{marker}" not in spl
 
@@ -77,7 +77,7 @@ def test_rawtext_degrades_fields_to_fulltext_terms():
 def test_cim_profile_keeps_fields_with_wildcards():
     rule = _rule(PROC_DISC)
     spl = to_splunk(rule, CIM_SPLUNK)
-    # Con TA/CIM: Image|endswith -> process="*...\\tasklist.exe" y el indice sysmon.
+    # With TA/CIM: Image|endswith -> process="*...\\tasklist.exe" and the sysmon index.
     assert spl.startswith("search index=sysmon ")
     assert 'process="*' in spl
     assert "tasklist.exe" in spl
@@ -188,14 +188,14 @@ def test_library_from_dir_indexes_by_technique(tmp_path):
     rules = lib.for_technique("T1057")
     assert len(rules) == 1
     assert rules[0].spl.startswith("search index=wineventlog")
-    # Exportable como regla desplegable y como deteccion esperada.
+    # Exportable as a deployable rule and as an expected detection.
     assert rules[0].as_detection_rule().techniques == ("T1057",)
     assert rules[0].as_expected_detection("T1057").technique_id == "T1057"
 
 
 def test_library_coverage_against_catalog(tmp_path):
     _write(tmp_path, "proc_disc.yml", PROC_DISC)
-    procs = [_proc("T1057"), _proc("T1016")]   # T1016 no tiene regla publica
+    procs = [_proc("T1057"), _proc("T1016")]   # T1016 has no public rule
     lib = DetectionLibrary.from_dir(tmp_path, RAWTEXT_WINEVENTLOG)
     cov = lib.coverage(procs)
     assert cov.covered == ("T1057",)
@@ -209,7 +209,7 @@ def test_detection_agent_prefers_imported_rule(tmp_path):
     from aidversary.coverage import build_report
 
     now = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
-    # T1057 quedo 'registrado' => gap descubierto.
+    # T1057 ended up 'registrado' => discovered gap.
     rows = [{
         "technique_id": "T1057", "host": "evildev", "siem": "splunk",
         "result": "registrado", "last_tested": now.isoformat(),
@@ -221,10 +221,10 @@ def test_detection_agent_prefers_imported_rule(tmp_path):
     lib = DetectionLibrary.from_dir(tmp_path, RAWTEXT_WINEVENTLOG)
 
     agent = DeterministicDetectionAgent()
-    # Sin biblioteca: propuesta auto-derivada (comportamiento de siempre).
+    # Without a library: auto-derived proposal (the usual behavior).
     base = agent.propose(report, procs)
     assert base and base[0].kind == "detection_rule"
-    # Con biblioteca: se prefiere la regla publica importada.
+    # With a library: the imported public rule is preferred.
     withlib = agent.propose(report, procs, library=lib)
     assert withlib and withlib[0].kind == "imported_rule"
     assert withlib[0].technique_id == "T1057"
@@ -254,7 +254,7 @@ def test_build_saved_search_wraps_match_spl(tmp_path):
         match_spl='search index=wineventlog EventCode=1 ("ipconfig /all")',
         rule_name='AIDV Network Configuration Discovery', technique='T1016')
     s = params['search']
-    # No conserva el prefijo 'search'; anade extraccion de marcador y columnas.
+    # It does not keep the 'search' prefix; it adds marker extraction and columns.
     assert not s.startswith('search ')
     assert 'index=wineventlog EventCode=1 ("ipconfig /all")' in s
     assert 'aidv_marker' in s and 'src_ip' in s
@@ -270,6 +270,6 @@ def test_saved_search_from_imported_rule(tmp_path):
     lib = DetectionLibrary.from_dir(tmp_path, RAWTEXT_WINEVENTLOG)
     imp = lib.for_technique('T1057')[0]
     params = saved_search_from_rule(imp, technique='T1057')
-    assert params['name']  # nombre de la regla
+    assert params['name']  # rule name
     assert 'technique="T1057"' in params['search']
     assert params['severity'] if 'severity' in params else True

@@ -1,13 +1,13 @@
-"""Alcance autorizado del ejercicio.
+"""Authorized exercise scope.
 
-El alcance es un objeto estructurado, firmado e inmutable, no texto libre
-(propuesta: seccion "Alcance autorizado del ejercicio"). Los agentes lo leen,
-nunca lo escriben. Cada run y cada decision del guardarrail guardan el hash del
-alcance vigente. El alcance caduca al cerrarse su ventana.
+The scope is a structured, signed, immutable object, not free text (proposal:
+"Authorized exercise scope" section). Agents read it, never write it. Every run
+and every guardrail decision store the hash of the in-force scope. The scope
+expires when its window closes.
 
-La firma usa HMAC sobre la forma canonica de todo menos la propia firma. Un
-cambio en cualquier campo invalida la firma: el guardarrail rechaza un alcance
-no firmado o manipulado.
+The signature uses HMAC over the canonical form of everything but the signature
+itself. A change to any field invalidates the signature: the guardrail rejects
+an unsigned or tampered scope.
 """
 from __future__ import annotations
 
@@ -23,35 +23,35 @@ from .models import Fact, RiskLevel
 
 
 class ScopeError(Exception):
-    """Alcance invalido, caducado o con firma incorrecta."""
+    """Invalid, expired, or wrongly signed scope."""
 
 
 @dataclass(frozen=True)
 class Scope:
-    """Alcance firmado e inmutable de un ejercicio."""
+    """Signed, immutable scope of an exercise."""
 
     client: str
     exercise: str
     allowed_cidrs: tuple[str, ...]
     allowed_hosts: tuple[str, ...]
-    excluded_hosts: tuple[str, ...]          # prevalece sobre lo permitido
+    excluded_hosts: tuple[str, ...]          # prevails over what is allowed
     allowed_ports: tuple[int, ...]
     window_start: datetime
     window_end: datetime
-    allowed_techniques: tuple[str, ...]      # ids ATT&CK; vacio = cualquiera del catalogo del ejercicio
-    allowed_procedures: tuple[str, ...]       # ids de procedimiento; vacio = sin restriccion extra
+    allowed_techniques: tuple[str, ...]      # ATT&CK ids; empty = any in the exercise catalog
+    allowed_procedures: tuple[str, ...]       # procedure ids; empty = no extra restriction
     max_risk: RiskLevel
     siem_sources: tuple[str, ...]
-    kill_switch_authority: tuple[str, ...]   # quien puede usar el kill switch
-    seeded_facts: tuple[Fact, ...] = ()       # hechos iniciales (brecha asumida)
+    kill_switch_authority: tuple[str, ...]   # who may use the kill switch
+    seeded_facts: tuple[Fact, ...] = ()       # initial facts (assumed breach)
     approved_by: str = ""
     approved_at: datetime | None = None
     signature: str = ""
 
-    # ---- hash y firma ----------------------------------------------------
+    # ---- hash and signature ----------------------------------------------
 
     def _payload(self) -> dict[str, Any]:
-        """Representacion canonica de todo menos la firma, para hash y firma."""
+        """Canonical representation of everything but the signature, for hash and signing."""
         return {
             "client": self.client,
             "exercise": self.exercise,
@@ -75,43 +75,43 @@ class Scope:
 
     @property
     def hash(self) -> str:
-        """Hash del alcance (sin la firma). Es el que guardan runs y trazas."""
+        """Scope hash (without the signature). The one runs and traces store."""
         return hash_object(self._payload())
 
     def sign(self, key: str) -> "Scope":
-        """Devuelve una copia firmada con HMAC. El alcance es inmutable, asi que
-        firmar crea una version nueva."""
+        """Return an HMAC-signed copy. The scope is immutable, so signing creates
+        a new version."""
         if not key:
-            raise ScopeError("No hay clave de firma (AIDVERSARY_SCOPE_SIGNING_KEY).")
+            raise ScopeError("No signing key (AIDVERSARY_SCOPE_SIGNING_KEY).")
         sig = hmac_sign(key, canonical_json(self._payload()))
         return replace(self, signature=sig)
 
     def verify(self, key: str) -> bool:
-        """True si la firma corresponde al contenido actual del alcance."""
+        """True if the signature matches the scope's current content."""
         if not key or not self.signature:
             return False
         return hmac_verify(key, canonical_json(self._payload()), self.signature)
 
     def require_valid(self, key: str, now: datetime | None = None) -> None:
-        """Lanza ScopeError si el alcance no esta bien firmado o esta caducado/
-        fuera de ventana. El guardarrail llama a esto antes de nada."""
+        """Raise ScopeError if the scope is not properly signed or is expired/
+        out of window. The guardrail calls this before anything else."""
         if not self.verify(key):
             raise ScopeError(
-                f"Firma del alcance invalida para el ejercicio {self.exercise!r}."
+                f"Invalid scope signature for exercise {self.exercise!r}."
             )
         now = now or datetime.now(timezone.utc)
         if now < self.window_start:
-            raise ScopeError("La ventana del alcance aun no ha comenzado.")
+            raise ScopeError("The scope window has not started yet.")
         if now > self.window_end:
-            raise ScopeError("El alcance ha caducado (ventana cerrada).")
+            raise ScopeError("The scope has expired (window closed).")
 
-    # ---- consultas de politica ------------------------------------------
+    # ---- policy queries --------------------------------------------------
 
     def is_host_allowed(self, host_ip: str) -> bool:
-        """True si la IP esta en algun rango permitido y no esta excluida.
+        """True if the IP is in some allowed range and is not excluded.
 
-        Las exclusiones prevalecen sobre lo permitido. Un nombre de host que no
-        es IP se valida por ``allowed_hosts`` (ver ``is_target_allowed``).
+        Exclusions prevail over what is allowed. A host name that is not an IP
+        is validated by ``allowed_hosts`` (see ``is_target_allowed``).
         """
         try:
             ip = ipaddress.ip_address(host_ip)
@@ -128,14 +128,14 @@ class Scope:
         return False
 
     def is_target_allowed(self, host: str, host_ip: str | None) -> bool:
-        """Valida un objetivo por nombre y/o IP contra permitidos y exclusiones."""
+        """Validate a target by name and/or IP against allowed and exclusions."""
         if host in self.excluded_hosts:
             return False
         if host_ip and host_ip in self.excluded_hosts:
             return False
         name_ok = host in self.allowed_hosts
         ip_ok = bool(host_ip) and self.is_host_allowed(host_ip)
-        # Si no hay IP, basta con el nombre; si hay IP, debe ser coherente.
+        # If there is no IP, the name suffices; if there is an IP, it must be consistent.
         if host_ip:
             return ip_ok or (name_ok and host_ip not in self.excluded_hosts)
         return name_ok
@@ -158,7 +158,7 @@ class Scope:
         now = now or datetime.now(timezone.utc)
         return self.window_start <= now <= self.window_end
 
-    # ---- carga / guardado ------------------------------------------------
+    # ---- load / save -----------------------------------------------------
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Scope":

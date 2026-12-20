@@ -1,18 +1,18 @@
-"""Credenciales efimeras (fase 3).
+"""Ephemeral credentials (phase 3).
 
-Cada runner/agente recibe credenciales de corta vida, atadas a su alcance, que
-se revocan al terminar o cuando salta el kill switch. En fase 1 el secreto venia
-de una variable de entorno; aqui se introduce el *arrendamiento* (lease): se
-emite con un TTL, se puede renovar y se revoca.
+Each runner/agent receives short-lived credentials, tied to its scope, that are
+revoked when it finishes or when the kill switch fires. In phase 1 the secret
+came from an environment variable; here the *lease* is introduced: it is issued
+with a TTL, can be renewed and is revoked.
 
-``SecretsProvider`` es la interfaz. ``EphemeralSecretsProvider`` es una
-implementacion en memoria, completa y probable sin infraestructura (reloj
-inyectable). ``OpenBaoProvider`` es el adaptador de produccion: habla con un
-servidor OpenBao/Vault (motor de secretos dinamicos) y queda documentado como
-seam; necesita el servidor y no se valida aqui.
+``SecretsProvider`` is the interface. ``EphemeralSecretsProvider`` is an
+in-memory implementation, complete and testable without infrastructure
+(injectable clock). ``OpenBaoProvider`` is the production adapter: it talks to
+an OpenBao/Vault server (dynamic secrets engine) and is documented as a seam; it
+needs the server and is not validated here.
 
-Integracion con el kill switch: ``bind_kill_switch`` registra un oyente que
-revoca los leases del alcance parado (o todos, si la parada es global).
+Integration with the kill switch: ``bind_kill_switch`` registers a listener that
+revokes the leases of the stopped scope (or all of them, if the stop is global).
 """
 from __future__ import annotations
 
@@ -25,12 +25,12 @@ from typing import Callable
 
 @dataclass(frozen=True)
 class Lease:
-    """Un arrendamiento de credencial de corta vida."""
+    """A short-lived credential lease."""
 
     lease_id: str
     scope_id: str
     role: str
-    secret_ref: str          # referencia opaca al secreto (NUNCA el valor en claro)
+    secret_ref: str          # opaque reference to the secret (NEVER the cleartext value)
     issued_at: datetime
     expires_at: datetime
     revoked: bool = False
@@ -40,7 +40,7 @@ class Lease:
 
 
 class SecretsProvider(ABC):
-    """Emite, consulta y revoca credenciales efimeras por alcance."""
+    """Issues, queries and revokes ephemeral credentials by scope."""
 
     @abstractmethod
     def issue(self, scope_id: str, role: str, ttl_seconds: float) -> Lease:
@@ -56,14 +56,14 @@ class SecretsProvider(ABC):
 
     @abstractmethod
     def revoke_scope(self, scope_id: str) -> int:
-        """Revoca todos los leases de un alcance. Devuelve cuantos revoco."""
+        """Revoke all leases of a scope. Returns how many were revoked."""
 
     @abstractmethod
     def revoke_all(self) -> int:
         ...
 
     def bind_kill_switch(self, kill_switch) -> None:
-        """Al activarse el kill switch, revoca los leases afectados."""
+        """When the kill switch engages, revoke the affected leases."""
         def _on_kill(scope_id, status):
             if scope_id is None:
                 self.revoke_all()
@@ -73,11 +73,11 @@ class SecretsProvider(ABC):
 
 
 class EphemeralSecretsProvider(SecretsProvider):
-    """Proveedor en memoria con TTL y revocacion. Reloj inyectable para pruebas.
+    """In-memory provider with TTL and revocation. Injectable clock for tests.
 
-    No guarda valores de credencial en claro: genera una ``secret_ref`` opaca.
-    El valor real, en produccion, lo entrega OpenBao y nunca pasa por la traza
-    (ver ``redact`` en trace.py)."""
+    It does not store cleartext credential values: it generates an opaque
+    ``secret_ref``. The real value, in production, is delivered by OpenBao and
+    never goes through the trace (see ``redact`` in trace.py)."""
 
     def __init__(self, clock: Callable[[], datetime] | None = None) -> None:
         self._clock = clock or (lambda: datetime.now(timezone.utc))
@@ -130,12 +130,12 @@ class EphemeralSecretsProvider(SecretsProvider):
 
 
 class OpenBaoProvider(SecretsProvider):
-    """Adaptador de produccion (seam). Hablaria con un servidor OpenBao/Vault
-    usando su motor de secretos dinamicos: ``issue`` -> POST a una ruta de rol
-    (p. ej. ``/v1/ad/creds/<role>``) devolviendo credencial + lease_id + TTL;
-    ``revoke`` -> ``/v1/sys/leases/revoke``. No se instancia sin servidor.
+    """Production adapter (seam). It would talk to an OpenBao/Vault server using
+    its dynamic secrets engine: ``issue`` -> POST to a role path (e.g.
+    ``/v1/ad/creds/<role>``) returning credential + lease_id + TTL; ``revoke``
+    -> ``/v1/sys/leases/revoke``. Not instantiated without a server.
 
-    Se deja la forma de la interfaz para que enchufarlo no toque el nucleo.
+    The interface shape is kept so that plugging it in does not touch the core.
     """
 
     def __init__(self, address: str, token: str, verify: bool | str = True) -> None:
@@ -145,8 +145,8 @@ class OpenBaoProvider(SecretsProvider):
 
     def _unavailable(self):
         raise NotImplementedError(
-            "OpenBaoProvider es un seam: requiere un servidor OpenBao/Vault "
-            "accesible y un token. Configura la direccion y vuelve a habilitarlo."
+            "OpenBaoProvider is a seam: it requires a reachable OpenBao/Vault "
+            "server and a token. Configure the address and re-enable it."
         )
 
     def issue(self, scope_id, role, ttl_seconds):  # pragma: no cover - seam

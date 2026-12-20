@@ -1,14 +1,14 @@
-"""Cobertura con caducidad (fase 2).
+"""Coverage with expiry (phase 2).
 
-La cobertura NO se guarda a mano: se deriva de los runs (ultimo resultado por
-tecnica x host x SIEM). La novedad de fase 2 es la *caducidad*: una deteccion de
-hace semanas no demuestra que hoy estes cubierto (cambio una regla, un TA, un
-indice...). Una celda solo cuenta como cubierta si su ultimo resultado es bueno
-(`alertado`/`bloqueado`) **y** es reciente (edad <= TTL). Si envejece, pasa a
-`expirado` y el planificador la trata como pendiente de re-probar.
+Coverage is NOT stored by hand: it is derived from the runs (latest result per
+technique x host x SIEM). The novelty of phase 2 is *expiry*: a detection from
+weeks ago does not prove you are covered today (a rule, a TA or an index may
+have changed...). A cell only counts as covered if its latest result is good
+(`alertado`/`bloqueado`) **and** recent (age <= TTL). As it ages, it becomes
+`expirado` and the planner treats it as pending re-test.
 
-Todo es una funcion pura sobre filas ya recogidas del almacen, para poder
-probarlo sin base de datos ni reloj real (se inyecta ``now``).
+Everything is a pure function over rows already gathered from the store, so it
+can be tested without a database or a real clock (``now`` is injected).
 """
 from __future__ import annotations
 
@@ -18,16 +18,16 @@ from datetime import datetime, timedelta, timezone
 from .models import Result
 from .scoring import SCALE
 
-# Resultados que, estando frescos, cuentan como "cubierto".
+# Results that, when fresh, count as "cubierto".
 _COVERED_RESULTS = {Result.ALERTED, Result.BLOCKED}
 
-# TTL por defecto de una celda de cobertura (dias). Configurable por ejercicio.
+# Default TTL for a coverage cell (days). Configurable per exercise.
 DEFAULT_TTL_DAYS = 14
 
 
 @dataclass(frozen=True)
 class CoverageCell:
-    """Estado de cobertura de una tecnica en un host visto por un SIEM."""
+    """Coverage state of a technique on a host as seen by a SIEM."""
 
     technique_id: str
     host: str
@@ -40,24 +40,24 @@ class CoverageCell:
 
     @property
     def fresh(self) -> bool:
-        """¿La medicion sigue vigente (no ha superado el TTL)?"""
+        """Is the measurement still valid (has it not exceeded the TTL)?"""
         if self.age_days is None:
             return False
         return self.age_days <= self.ttl_days
 
     @property
     def counts(self) -> bool:
-        """¿El resultado cuenta para cobertura (no 'error'/'no medido')?"""
+        """Does the result count toward coverage (not 'error'/'not measured')?"""
         return self.result in set(SCALE)
 
     @property
     def covered(self) -> bool:
-        """Cubierto = buen resultado Y fresco. Lo viejo no cubre."""
+        """Covered = good result AND fresh. Old does not cover."""
         return self.result in _COVERED_RESULTS and self.fresh
 
     @property
     def expired(self) -> bool:
-        """Fue buen resultado pero ha caducado: hay que re-probar."""
+        """It was a good result but has expired: it must be re-tested."""
         return self.result in _COVERED_RESULTS and not self.fresh
 
     @property
@@ -68,12 +68,12 @@ class CoverageCell:
             return "expirado"
         if not self.counts:
             return "no_medido"
-        return "descubierto"   # se midio pero no hay deteccion (gap real)
+        return "descubierto"   # measured but no detection (real gap)
 
 
 @dataclass(frozen=True)
 class CoverageReport:
-    """Resumen de cobertura de un ejercicio en un instante dado."""
+    """Coverage summary of an exercise at a given instant."""
 
     exercise: str
     generated_at: datetime
@@ -94,7 +94,7 @@ class CoverageReport:
 
     @property
     def gaps(self) -> int:
-        """Celdas medidas que no estan cubiertas (gap real, no caducidad)."""
+        """Measured cells that are not covered (real gap, not expiry)."""
         return sum(1 for c in self.cells if c.status == "descubierto")
 
     @property
@@ -105,7 +105,7 @@ class CoverageReport:
         return sum(1 for c in measured if c.covered) / len(measured)
 
     def stale_cells(self) -> list[CoverageCell]:
-        """Celdas que hay que re-probar: expiradas primero, luego descubiertas."""
+        """Cells to re-test: expired first, then uncovered."""
         order = {"expirado": 0, "descubierto": 1}
         return sorted(
             (c for c in self.cells if c.status in order),
@@ -134,9 +134,9 @@ def build_report(
     now: datetime | None = None,
     ttl_days: int = DEFAULT_TTL_DAYS,
 ) -> CoverageReport:
-    """Construye el informe de cobertura a partir de las filas 'ultimo resultado'.
+    """Build the coverage report from the 'latest result' rows.
 
-    ``rows`` es lo que devuelve ``Store.latest_results``: un dict por celda con
+    ``rows`` is what ``Store.latest_results`` returns: a dict per cell with
     ``technique_id, host, siem, result, last_tested, time_to_detection_seconds``.
     """
     now = now or datetime.now(timezone.utc)

@@ -1,18 +1,19 @@
-"""Convierte una regla de deteccion en una saved search programada de Splunk.
+"""Turns a detection rule into a scheduled Splunk saved search.
 
-Funcion pura (sin red): toma la SPL de COINCIDENCIA (la que produce el conversor
-Sigma->SPL o el agente) y la envuelve en el formato exacto que ya usan tus reglas
-AIDV en el lab, para que escriba sus aciertos en el indice resumen
-``aidversary_alerts`` que ``SplunkConnector.fetch_alerts`` lee:
+Pure function (no network): it takes the MATCH SPL (the one produced by the
+Sigma->SPL converter or by the agent) and wraps it in the exact format your AIDV
+rules already use in the lab, so it writes its hits to the ``aidversary_alerts``
+summary index that ``SplunkConnector.fetch_alerts`` reads:
 
-- extrae ``aidv_marker`` (el marcador de 32 hex) y ``src_ip`` del evento crudo con
-  ``rex`` (sin la TA de Sysmon no hay campos; se saca del texto),
-- fija ``rule_name``, ``severity`` y ``technique`` con ``eval``,
-- deja las columnas que espera el conector con ``table``,
-- se programa cada minuto con una ventana corta y accion ``summary_index``.
+- extracts ``aidv_marker`` (the 32-hex marker) and ``src_ip`` from the raw event
+  with ``rex`` (without the Sysmon TA there are no fields; it is pulled from the
+  text),
+- sets ``rule_name``, ``severity`` and ``technique`` with ``eval``,
+- leaves the columns the connector expects with ``table``,
+- is scheduled every minute with a short window and a ``summary_index`` action.
 
-Asi el bucle cerrado es honesto: la regla desplegada se correlaciona por el MISMO
-marcador que el run, no por una heuristica aparte.
+This way the closed loop is honest: the deployed rule is correlated by the SAME
+marker as the run, not by a separate heuristic.
 """
 from __future__ import annotations
 
@@ -20,8 +21,8 @@ import re
 
 from .library import ImportedRule
 
-# Plantilla de pipeline tomada de las reglas AIDV existentes (misma extraccion y
-# mismas columnas que fetch_alerts espera).
+# Pipeline template taken from the existing AIDV rules (same extraction and
+# same columns that fetch_alerts expects).
 _REX_MARKER = r'rex field=_raw "aidversary-run:(?<aidv_marker>[0-9a-f]{32})"'
 _REX_SRCIP = (r'rex field=_raw "IpAddress[^0-9]*'
               r'(?<src_ip>\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})"')
@@ -34,11 +35,11 @@ def _strip_search_prefix(spl: str) -> str:
 
 def build_saved_search(match_spl: str, rule_name: str, technique: str,
                        severity: str = "low") -> dict[str, str]:
-    """Devuelve los parametros POST de una saved search de Splunk.
+    """Returns the POST parameters of a Splunk saved search.
 
-    ``match_spl`` es la SPL base (p. ej. la del perfil rawtext). El resto del
-    pipeline (rex + eval + table) y la programacion se anaden aqui, iguales a las
-    reglas AIDV ya desplegadas.
+    ``match_spl`` is the base SPL (e.g. the one from the rawtext profile). The
+    rest of the pipeline (rex + eval + table) and the scheduling are added here,
+    identical to the AIDV rules already deployed.
     """
     base = _strip_search_prefix(match_spl)
     rn = rule_name.replace('"', r'\"')
@@ -66,7 +67,7 @@ def build_saved_search(match_spl: str, rule_name: str, technique: str,
 
 def saved_search_from_rule(imported: ImportedRule, technique: str,
                            severity: str | None = None) -> dict[str, str]:
-    """Como ``build_saved_search`` pero a partir de una regla importada."""
+    """Like ``build_saved_search`` but starting from an imported rule."""
     return build_saved_search(
         match_spl=imported.spl,
         rule_name=imported.rule.title or imported.rule.id,

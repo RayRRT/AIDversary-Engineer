@@ -1,4 +1,4 @@
-"""Fase 3: kill switch fino, secretos efimeros, supervisor y agentes."""
+"""Phase 3: fine-grained kill switch, ephemeral secrets, supervisor and agents."""
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -16,20 +16,20 @@ from aidversary.supervisor import Supervisor
 T0 = datetime(2026, 1, 1, tzinfo=timezone.utc)
 
 
-# ---- kill switch fino -----------------------------------------------------
+# ---- fine-grained kill switch ---------------------------------------------
 
 def test_scope_kill_does_not_stop_others():
     ks = KillSwitch()
     ks.engage_scope("runner-a", reason="colgado", who="supervisor")
     assert ks.is_engaged_for("runner-a")
     assert not ks.is_engaged_for("runner-b")
-    assert not ks.is_engaged           # la global sigue libre
+    assert not ks.is_engaged           # the global one stays free
 
 
 def test_global_kill_beats_scope():
     ks = KillSwitch()
-    ks.engage(reason="parada total", who="ray")
-    assert ks.is_engaged_for("cualquiera")
+    ks.engage(reason="full stop", who="ray")
+    assert ks.is_engaged_for("anyone")
 
 
 def test_listener_notified_on_engage():
@@ -41,7 +41,7 @@ def test_listener_notified_on_engage():
     assert seen == ["r1", None]
 
 
-# ---- secretos efimeros ----------------------------------------------------
+# ---- ephemeral secrets ----------------------------------------------------
 
 def test_lease_expires_with_ttl():
     clock = {"t": T0}
@@ -68,9 +68,9 @@ def test_secrets_revoked_on_kill_switch():
     prov.issue("runner-a", "r", 999)
     prov.issue("runner-b", "r", 999)
     ks.engage_scope("runner-a", "x", "y")
-    assert len(prov.active_leases()) == 1        # solo cae la de runner-a
-    ks.engage("parada total", "ray")
-    assert prov.active_leases() == []            # global revoca todo
+    assert len(prov.active_leases()) == 1        # only runner-a's lease drops
+    ks.engage("full stop", "ray")
+    assert prov.active_leases() == []            # global revokes everything
 
 
 def test_secret_value_never_in_clear():
@@ -93,13 +93,13 @@ def test_supervisor_kills_over_age_runner():
     sup = Supervisor(kill_switch=ks)
     sup.register(runner_id="r1", scope_id="s1", now=T0,
                  max_lifetime_seconds=300, heartbeat_timeout_seconds=10_000)
-    # Dentro de vida (y con heartbeat holgado): nada.
+    # Within its lifetime (and with a loose heartbeat): nothing.
     assert sup.check(T0 + timedelta(seconds=100)) == []
-    # Pasado de vida: muere y engancha el kill switch fino.
+    # Past its lifetime: it dies and engages the fine-grained kill switch.
     decs = sup.check(T0 + timedelta(seconds=301))
     assert len(decs) == 1 and decs[0].runner_id == "r1"
     assert ks.is_engaged_for("s1")
-    assert not ks.is_engaged           # fino, no global
+    assert not ks.is_engaged           # fine-grained, not global
 
 
 def test_supervisor_kills_stale_heartbeat():
@@ -107,8 +107,8 @@ def test_supervisor_kills_stale_heartbeat():
     sup.register(runner_id="r1", scope_id="s1", now=T0,
                  max_lifetime_seconds=10_000, heartbeat_timeout_seconds=60)
     sup.heartbeat("r1", T0 + timedelta(seconds=30))
-    assert sup.check(T0 + timedelta(seconds=80)) == []        # 50s desde latido
-    assert len(sup.check(T0 + timedelta(seconds=120))) == 1   # 90s sin latido
+    assert sup.check(T0 + timedelta(seconds=80)) == []        # 50s since heartbeat
+    assert len(sup.check(T0 + timedelta(seconds=120))) == 1   # 90s without heartbeat
 
 
 def test_supervisor_check_is_idempotent():
@@ -117,10 +117,10 @@ def test_supervisor_check_is_idempotent():
                  max_lifetime_seconds=10, heartbeat_timeout_seconds=10)
     first = sup.check(T0 + timedelta(seconds=100))
     second = sup.check(T0 + timedelta(seconds=100))
-    assert len(first) == 1 and second == []    # ya muerto, no se re-mata
+    assert len(first) == 1 and second == []    # already dead, not killed again
 
 
-# ---- agentes deterministas ------------------------------------------------
+# ---- deterministic agents -------------------------------------------------
 
 def _report_with_gap():
     rows = [
@@ -140,10 +140,10 @@ def test_detection_agent_proposes_for_gaps_only():
     agent = DeterministicDetectionAgent()
     props = agent.propose(_report_with_gap(), procs)
     techs = {p.technique_id for p in props}
-    # T1087.002 es gap (registrado) -> propuesta; T1059.001 esta cubierta -> no.
+    # T1087.002 is a gap (registrado) -> proposal; T1059.001 is covered -> no.
     assert "T1087.002" in techs
     assert "T1059.001" not in techs
-    # La propuesta no lleva el marcador (seria inservible en produccion).
+    # The proposal does not carry the marker (it would be useless in production).
     body = props[0].body
     assert "{marker}" not in body and "aidversary-run" not in body
     assert props[0].requires_approval is True
@@ -154,7 +154,7 @@ def test_analyst_agent_narrative_is_deterministic():
     a = agent.narrative(_report_with_gap())
     b = agent.narrative(_report_with_gap())
     assert a == b
-    assert "Informe de cobertura" in a
+    assert "Coverage report" in a
     assert "%" in a
 
 

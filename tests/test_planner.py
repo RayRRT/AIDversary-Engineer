@@ -8,19 +8,19 @@ def _catalog():
 
 def test_kerberoasting_not_available_without_discovery(scope):
     planner = Planner(_catalog(), scope)
-    # Estado inicial: solo los hechos sembrados (acceso + credencial).
+    # Initial state: only the seeded facts (access + credential).
     state = PlannerState.from_scope(scope)
     available_ids = {p.technique_id for p in planner.available(state)}
-    # Kerberoasting requiere descubrimiento_cuentas, que aun no existe.
+    # Kerberoasting requires descubrimiento_cuentas, which does not exist yet.
     assert "T1558.003" not in available_ids
-    # Las de ejecucion/descubrimiento base si estan disponibles.
+    # The base execution/discovery ones are available.
     assert "T1059.001" in available_ids
 
 
 def test_chain_unlocks_kerberoasting(scope):
     planner = Planner(_catalog(), scope)
     state = PlannerState.from_scope(scope)
-    # Ejecutar en orden hasta que kerberoasting aparezca.
+    # Run in order until kerberoasting shows up.
     seen = []
     for _ in range(10):
         proc = planner.select_next(state)
@@ -29,7 +29,7 @@ def test_chain_unlocks_kerberoasting(scope):
         seen.append(proc.technique_id)
         state.record_success(proc)
     assert "T1558.003" in seen
-    # La ejecucion (execution) precede al descubrimiento y este a credential-access.
+    # Execution precedes discovery, and discovery precedes credential-access.
     assert seen.index("T1059.001") < seen.index("T1087.002")
     assert seen.index("T1087.002") < seen.index("T1558.003")
 

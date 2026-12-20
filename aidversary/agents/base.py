@@ -1,15 +1,15 @@
-"""El seam de agentes (fase 3).
+"""The agents seam (phase 3).
 
-Principio rector del proyecto: *la IA decide QUE y explica POR QUE; el codigo
-decide COMO y juzga SI*. Hasta fase 2 no habia agentes. Fase 3 introduce el
-*seam*: una interfaz ``Agent`` y agentes DETERMINISTAS (sin LLM) que ocupan su
-lugar. Asi el bucle puede invocar "un agente analista" o "un agente de
-deteccion" sin que nada del nucleo dependa todavia de un modelo.
+Guiding principle of the project: *the AI decides WHAT and explains WHY; the code
+decides HOW and judges WHETHER*. Up to phase 2 there were no agents. Phase 3 introduces the
+*seam*: an ``Agent`` interface and DETERMINISTIC agents (no LLM) that take their
+place. This way the loop can invoke "an analyst agent" or "a detection
+agent" without anything in the core depending on a model yet.
 
-Cuando se enchufe un LLM (fase posterior, con tu aprobacion y una clave), sera
-un ``LLMAgent`` que implemente la misma interfaz; sus propuestas seguiran pasando
-por el guardarrail determinista, que es quien juzga SI. Un agente NUNCA despliega
-una regla ni amplia el alcance por si mismo: solo *propone*.
+When an LLM is plugged in (a later phase, with your approval and a key), it will be
+an ``LLMAgent`` that implements the same interface; its proposals will still go
+through the deterministic guardrail, which is the one that judges WHETHER. An agent NEVER deploys
+a rule nor widens the scope by itself: it only *proposes*.
 """
 from __future__ import annotations
 
@@ -20,35 +20,35 @@ from typing import Any
 
 @dataclass(frozen=True)
 class AgentProposal:
-    """Lo que un agente PROPONE. No se aplica solo: requiere aprobacion/guardarrail."""
+    """What an agent PROPOSES. It is not applied by itself: it requires approval/guardrail."""
 
     kind: str                         # "detection_rule" | "narrative" | ...
     title: str
-    body: str                         # SPL propuesto, texto del informe, etc.
-    rationale: str                    # el "por que", en claro y auditable
+    body: str                         # proposed SPL, report text, etc.
+    rationale: str                    # the "why", in the clear and auditable
     technique_id: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
-    requires_approval: bool = True    # siempre: un agente nunca ejecuta su propuesta
+    requires_approval: bool = True    # always: an agent never executes its own proposal
 
 
 class Agent(ABC):
-    """Interfaz comun de los agentes. Deterministas en fase 3; un LLMAgent la
-    implementaria igual mas adelante."""
+    """Common interface for agents. Deterministic in phase 3; an LLMAgent would
+    implement it the same way later on."""
 
     name: str = "agent"
     role: str = "base"
 
     @abstractmethod
     def propose(self, *args, **kwargs) -> list[AgentProposal]:
-        """Devuelve propuestas (nunca las aplica)."""
+        """Return proposals (never applies them)."""
 
 
 class LLMAgent(Agent):
-    """Seam para un agente respaldado por un LLM (no cableado en esta fase).
+    """Seam for an agent backed by an LLM (not wired in this phase).
 
-    Se inyectaria un ``client`` con ``complete(prompt) -> str``. Sin cliente,
-    cualquier uso falla a proposito: no hay IA en el nucleo hasta que se decida
-    enchufarla con clave y aprobacion.
+    A ``client`` with ``complete(prompt) -> str`` would be injected. Without a client,
+    any use fails on purpose: there is no AI in the core until it is decided
+    to plug it in with a key and approval.
     """
 
     def __init__(self, client: Any = None, model: str = "") -> None:
@@ -58,10 +58,10 @@ class LLMAgent(Agent):
     def complete(self, prompt: str) -> str:  # pragma: no cover - seam
         if self.client is None:
             raise NotImplementedError(
-                "LLMAgent es un seam: inyecta un cliente de modelo para usarlo. "
-                "El nucleo no depende de ningun LLM todavia."
+                "LLMAgent is a seam: inject a model client to use it. "
+                "The core does not depend on any LLM yet."
             )
         return self.client.complete(prompt)
 
     def propose(self, *args, **kwargs):  # pragma: no cover - seam
-        raise NotImplementedError("Implementa propose() al cablear el LLM.")
+        raise NotImplementedError("Implement propose() when wiring up the LLM.")

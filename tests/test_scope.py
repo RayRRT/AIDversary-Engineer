@@ -11,11 +11,11 @@ def test_signature_valid(scope, signing_key):
 
 
 def test_signature_invalid_with_wrong_key(scope):
-    assert not scope.verify("otra-clave")
+    assert not scope.verify("another-key")
 
 
 def test_tampering_breaks_signature(scope, signing_key):
-    # Un alcance es inmutable; "manipular" = crear una copia con otro campo.
+    # A scope is immutable; "tampering" = creating a copy with a different field.
     import dataclasses
     tampered = dataclasses.replace(scope, max_risk=RiskLevel.R4)
     assert not tampered.verify(signing_key)
@@ -44,8 +44,8 @@ def test_host_allowed_and_excluded(signing_key):
         kill_switch_authority=(),
     ).sign(signing_key)
     assert s.is_host_allowed("192.168.1.5")
-    assert not s.is_host_allowed("192.168.1.10")   # excluido
-    assert not s.is_host_allowed("10.0.0.1")        # fuera de rango
+    assert not s.is_host_allowed("192.168.1.10")   # excluded
+    assert not s.is_host_allowed("10.0.0.1")        # out of range
 
 
 def test_roundtrip_yaml(tmp_path, scope, signing_key):

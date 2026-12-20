@@ -1,17 +1,17 @@
-"""Biblioteca de detecciones importadas e indexadas por tecnica ATT&CK.
+"""Library of imported detections indexed by ATT&CK technique.
 
-Carga un directorio de reglas Sigma (las tuyas de ESCU/Sigma, bajo sus
-licencias, mas los ejemplos sinteticos del repo), las convierte con un perfil de
-campos y permite:
+Loads a directory of Sigma rules (your ESCU/Sigma ones, under their licenses,
+plus the synthetic examples in the repo), converts them with a field profile and
+lets you:
 
-- buscar reglas por tecnica (``for_technique``),
-- exponerlas como ``DetectionRule`` (desplegable) o ``ExpectedDetection``
-  (cobertura teorica del catalogo),
-- cruzar que tecnicas de un catalogo de procedimientos tienen ya regla publica y
-  cuales son gaps reales (``coverage``).
+- look up rules by technique (``for_technique``),
+- expose them as ``DetectionRule`` (deployable) or ``ExpectedDetection``
+  (theoretical catalog coverage),
+- cross-reference which techniques of a procedure catalog already have a public
+  rule and which are real gaps (``coverage``).
 
-Todo determinista. Las reglas que no convierten (fuera del subconjunto) se
-registran como ``errors`` con su motivo, no se descartan en silencio.
+All deterministic. Rules that do not convert (outside the subset) are recorded
+as ``errors`` with their reason; they are not discarded silently.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from .sigma import SigmaParseError, SigmaRule, parse_sigma
 
 @dataclass(frozen=True)
 class ImportedRule:
-    """Una regla Sigma ya convertida a SPL bajo un perfil."""
+    """A Sigma rule already converted to SPL under a profile."""
 
     rule: SigmaRule
     spl: str
@@ -54,11 +54,11 @@ class ImportedRule:
 
 @dataclass(frozen=True)
 class LibraryCoverage:
-    """Cruce entre las tecnicas del catalogo y las reglas importadas."""
+    """Cross-reference between the catalog techniques and the imported rules."""
 
-    covered: tuple[str, ...]         # tecnicas del catalogo con >=1 regla publica
-    uncovered: tuple[str, ...]       # tecnicas del catalogo sin regla publica
-    unused: tuple[str, ...]          # tecnicas con regla pero ausentes del catalogo
+    covered: tuple[str, ...]         # catalog techniques with >=1 public rule
+    uncovered: tuple[str, ...]       # catalog techniques without a public rule
+    unused: tuple[str, ...]          # techniques with a rule but absent from the catalog
 
     @property
     def ratio(self) -> float:
@@ -67,13 +67,13 @@ class LibraryCoverage:
 
 
 class DetectionLibrary:
-    """Reglas importadas, indexadas por tecnica."""
+    """Imported rules, indexed by technique."""
 
     def __init__(self, profile: FieldProfile) -> None:
         self.profile = profile
         self._by_technique: dict[str, list[ImportedRule]] = {}
         self._rules: list[ImportedRule] = []
-        self.errors: list[tuple[str, str]] = []   # (fuente, motivo)
+        self.errors: list[tuple[str, str]] = []   # (source, reason)
 
     def add_rule(self, rule: SigmaRule) -> None:
         try:
@@ -86,7 +86,7 @@ class DetectionLibrary:
         techs = rule.techniques
         if not techs:
             self.errors.append(
-                (rule.source or rule.title, "sin tag attack.* de tecnica")
+                (rule.source or rule.title, "no attack.* technique tag")
             )
         for tech in techs:
             self._by_technique.setdefault(tech, []).append(imported)
@@ -107,7 +107,7 @@ class DetectionLibrary:
             lib.add_rule(rule)
         return lib
 
-    # ---- consultas -------------------------------------------------------
+    # ---- queries ---------------------------------------------------------
 
     def for_technique(self, technique_id: str) -> list[ImportedRule]:
         return list(self._by_technique.get(technique_id.upper(), ()))

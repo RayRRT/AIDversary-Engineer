@@ -1,16 +1,17 @@
-"""Perfiles de campo: adaptan una regla Sigma a la REALIDAD de un despliegue.
+"""Field profiles: adapt a Sigma rule to the REALITY of a deployment.
 
-El mismo Sigma produce SPL distinta segun si el SIEM extrae campos o no:
+The same Sigma produces different SPL depending on whether the SIEM extracts
+fields or not:
 
-- ``rawtext``: el deployment NO normaliza (caso del lab: ``XmlWinEventLog``
-  generico en ``wineventlog``, sin TA de Sysmon). Cada selector de campo se
-  degrada a un TERMINO de texto pleno, que es lo unico que casa aqui. Es el
-  perfil por defecto y honesto para este entorno.
-- ``cim``: el deployment SI normaliza al CIM (existe la TA). Se emite SPL basada
-  en campos con comodines. Es el seam hacia pySigma / ESCU nativo.
+- ``rawtext``: the deployment does NOT normalize (the lab case: generic
+  ``XmlWinEventLog`` in ``wineventlog``, without the Sysmon TA). Each field
+  selector degrades to a full-text TERM, which is the only thing that matches
+  here. It is the default and honest profile for this environment.
+- ``cim``: the deployment DOES normalize to CIM (the TA exists). Field-based SPL
+  with wildcards is emitted. It is the seam toward pySigma / native ESCU.
 
-El perfil tambien decide el indice destino (por logsource) y, en modo CIM, el
-mapeo de nombre de campo Sigma -> campo del SIEM.
+The profile also decides the destination index (by logsource) and, in CIM mode,
+the mapping of Sigma field name -> SIEM field.
 """
 from __future__ import annotations
 
@@ -20,11 +21,11 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class FieldProfile:
     name: str
-    index: str                                      # indice por defecto
-    field_extraction: bool                          # True=CIM, False=texto pleno
-    # category/service de Sigma -> indice (si no, se usa ``index``).
+    index: str                                      # default index
+    field_extraction: bool                          # True=CIM, False=full text
+    # Sigma category/service -> index (otherwise ``index`` is used).
     logsource_index: dict[str, str] = field(default_factory=dict)
-    # Campo Sigma -> campo del SIEM (solo en modo CIM).
+    # Sigma field -> SIEM field (only in CIM mode).
     field_map: dict[str, str] = field(default_factory=dict)
 
     def index_for(self, logsource: dict[str, str]) -> str:
@@ -38,8 +39,8 @@ class FieldProfile:
         return self.field_map.get(sigma_field, sigma_field)
 
 
-# Perfil del lab: Sysmon como XmlWinEventLog generico, sin extraccion de campos.
-# Todo cae en el indice ``wineventlog``; la correlacion es por texto pleno.
+# Lab profile: Sysmon as generic XmlWinEventLog, without field extraction.
+# Everything falls into the ``wineventlog`` index; correlation is by full text.
 RAWTEXT_WINEVENTLOG = FieldProfile(
     name="rawtext",
     index="wineventlog",
@@ -53,7 +54,7 @@ RAWTEXT_WINEVENTLOG = FieldProfile(
 )
 
 
-# Perfil para un Splunk con la TA de Sysmon / CIM (seam; hoy no es el del lab).
+# Profile for a Splunk with the Sysmon TA / CIM (seam; not the lab's today).
 CIM_SPLUNK = FieldProfile(
     name="cim",
     index="sysmon",
@@ -85,5 +86,5 @@ def get_profile(name: str) -> FieldProfile:
         return _PROFILES[name]
     except KeyError:
         raise ValueError(
-            f"perfil de campo desconocido: {name!r} (usa {sorted(_PROFILES)})"
+            f"unknown field profile: {name!r} (use {sorted(_PROFILES)})"
         )

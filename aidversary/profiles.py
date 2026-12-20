@@ -1,12 +1,12 @@
-"""Perfiles de adversario (fase 4).
+"""Adversary profiles (phase 4).
 
-Un perfil organiza el catalogo como lo haria un grupo real de ATT&CK: un orden
-de tacticas y un subconjunto de procedimientos. Sirve para emular "como APTxx"
-en vez de recorrer el catalogo entero. El perfil NO amplia el alcance: solo
-elige y ordena dentro de lo que el alcance ya permite.
+A profile organizes the catalog the way a real ATT&CK group would: an ordering
+of tactics and a subset of procedures. It is used to emulate "like APTxx"
+instead of walking the whole catalog. The profile does NOT widen the scope: it
+only selects and orders within what the scope already allows.
 
-Carga desde YAML (``catalog/profiles/*.yaml``) y ofrece una secuencia ordenada
-de procedimientos para que el planificador la siga. Determinista.
+Loads from YAML (``catalog/profiles/*.yaml``) and offers an ordered sequence of
+procedures for the planner to follow. Deterministic.
 """
 from __future__ import annotations
 
@@ -26,10 +26,10 @@ def load_profile(path: str | Path) -> AdversaryProfile:
     with open(path, "r", encoding="utf-8") as fh:
         data = yaml.safe_load(fh)
     if not isinstance(data, dict):
-        raise ProfileError(f"{path}: el YAML debe ser un mapa")
+        raise ProfileError(f"{path}: the YAML must be a mapping")
     for key in ("group_id", "name"):
         if key not in data:
-            raise ProfileError(f"{path}: falta '{key}'")
+            raise ProfileError(f"{path}: missing '{key}'")
     return AdversaryProfile(
         group_id=data["group_id"],
         name=data["name"],
@@ -51,7 +51,7 @@ def load_profiles(directory: str | Path) -> dict[str, AdversaryProfile]:
 
 
 def _tactic_rank(proc: Procedure, profile: AdversaryProfile) -> int:
-    """Rango de tactica segun el perfil (si lo define) o el orden global."""
+    """Tactic rank according to the profile (if it defines one) or the global order."""
     tactic = proc.tactics[0] if proc.tactics else ""
     if profile.tactic_order:
         try:
@@ -64,11 +64,11 @@ def _tactic_rank(proc: Procedure, profile: AdversaryProfile) -> int:
 def order_procedures(
     profile: AdversaryProfile, procedures: list[Procedure],
 ) -> list[Procedure]:
-    """Ordena/filtra los procedimientos segun el perfil.
+    """Order/filter the procedures according to the profile.
 
-    Si el perfil lista ``procedure_ids``, se queda solo con esos (en ese orden).
-    Si no, usa todos los dados y los ordena por el orden de tacticas del perfil.
-    Siempre determinista.
+    If the profile lists ``procedure_ids``, keep only those (in that order).
+    Otherwise, use all the given ones and order them by the profile's tactic
+    order. Always deterministic.
     """
     by_id = {p.id: p for p in procedures}
     if profile.procedure_ids:

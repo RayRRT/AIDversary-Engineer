@@ -1,15 +1,13 @@
-"""Carga del catalogo de procedimientos desde YAML.
+"""Loading the procedure catalog from YAML.
 
-Los procedimientos viven en git como fuente de verdad (compatibles en espiritu
-con Atomic Red Team mas los campos propios de la arquitectura). Cada run guarda
-el hash del procedimiento que corrio, calculado sobre su contenido canonico, de
-modo que al comparar rondas se pueda distinguir un cambio del cliente de un
-cambio de la tecnica.
+Procedures live in git as the source of truth (compatible in spirit with Atomic
+Red Team plus the architecture's own fields). Each run stores the hash of the
+procedure it ran, computed over its canonical content, so that when comparing
+rounds a client change can be distinguished from a technique change.
 
-La carga valida lo minimo imprescindible (esquema, limpieza presente segun
-riesgo, coherencia de riesgo). La revision humana y la prueba en laboratorio del
-proceso de gobierno llegan en fases posteriores; aqui queda el gancho de
-validacion automatica.
+Loading validates the bare minimum (schema, cleanup present according to risk,
+risk consistency). Human review and the lab test of the governance process come
+in later phases; here the automatic validation hook is left in place.
 """
 from __future__ import annotations
 
@@ -29,14 +27,14 @@ from ..models import (
 
 
 class CatalogError(Exception):
-    """Procedimiento mal formado o que no pasa la validacion automatica."""
+    """Malformed procedure or one that fails automatic validation."""
 
 
 _REQUIRED = {"id", "version", "technique_id", "name", "platform", "executor", "command"}
 
 
 def procedure_hash(data: dict[str, Any]) -> str:
-    """Hash estable del contenido de un procedimiento (sin metadatos volatiles)."""
+    """Stable hash of a procedure's content (without volatile metadata)."""
     relevant = {k: v for k, v in data.items() if k not in {"authors", "reviewers", "status"}}
     return hash_object(relevant)
 
@@ -70,17 +68,17 @@ def _detections(items: Any) -> tuple[ExpectedDetection, ...]:
 
 
 def load_procedure(data: dict[str, Any]) -> tuple[Procedure, str]:
-    """Valida y construye un Procedure. Devuelve (procedimiento, hash)."""
+    """Validate and build a Procedure. Returns (procedure, hash)."""
     missing = _REQUIRED - set(data)
     if missing:
-        raise CatalogError(f"faltan campos obligatorios: {sorted(missing)}")
+        raise CatalogError(f"missing required fields: {sorted(missing)}")
 
     risk = RiskLevel.parse(data.get("risk", "R1"))
 
-    # Validacion automatica minima: a partir de R2, exigir paso de limpieza.
+    # Minimum automatic validation: from R2 up, require a cleanup step.
     if int(risk) >= int(RiskLevel.R2) and not data.get("cleanup"):
         raise CatalogError(
-            f"{data['id']}: riesgo R{int(risk)} exige un paso de limpieza"
+            f"{data['id']}: risk R{int(risk)} requires a cleanup step"
         )
 
     proc = Procedure(
@@ -109,18 +107,18 @@ def load_procedure(data: dict[str, Any]) -> tuple[Procedure, str]:
 
 
 def load_catalog(directory: str | Path) -> dict[str, tuple[Procedure, str]]:
-    """Carga todos los *.yaml de un directorio. Devuelve {ref: (proc, hash)}."""
+    """Load all *.yaml in a directory. Returns {ref: (proc, hash)}."""
     directory = Path(directory)
     if not directory.is_dir():
-        raise CatalogError(f"directorio de catalogo no encontrado: {directory}")
+        raise CatalogError(f"catalog directory not found: {directory}")
     catalog: dict[str, tuple[Procedure, str]] = {}
     for path in sorted(directory.glob("*.yaml")):
         with path.open("r", encoding="utf-8") as fh:
             data = yaml.safe_load(fh)
         if not isinstance(data, dict):
-            raise CatalogError(f"{path.name}: el YAML debe ser un mapa")
+            raise CatalogError(f"{path.name}: the YAML must be a mapping")
         proc, phash = load_procedure(data)
         if proc.ref in catalog:
-            raise CatalogError(f"procedimiento duplicado: {proc.ref}")
+            raise CatalogError(f"duplicate procedure: {proc.ref}")
         catalog[proc.ref] = (proc, phash)
     return catalog

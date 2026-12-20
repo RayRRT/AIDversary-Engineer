@@ -1,22 +1,22 @@
-"""Kill switch global (fase 1).
+"""Global kill switch (phase 1).
 
-La arquitectura describe dos niveles (global y fino) que cortan desde fuera y
-revocan credenciales. En fase 1, console-only, implementamos el nivel GLOBAL
-con las propiedades que el diseno exige y que si se pueden cumplir sin
-infraestructura de sandboxes todavia:
+The architecture describes two levels (global and fine-grained) that cut in
+from the outside and revoke credentials. In phase 1, console-only, we implement
+the GLOBAL level with the properties the design requires and that can indeed be
+met without sandbox infrastructure yet:
 
-- Fuera de banda: es un endpoint propio (aqui, un fichero/flag y un metodo
-  ``engage`` que no pasa por ningun agente ni por el modelo).
-- Fail-closed: el bucle comprueba ``is_engaged`` antes de CADA paso; si el flag
-  esta puesto, no empieza ningun paso nuevo. El efecto es inmediato.
-- Medible: entre ``engage()`` y el siguiente chequeo del bucle no hay espera; el
-  objetivo de <5 s se cumple porque el chequeo es previo a cada paso.
-- Auditado: quien lo pulso, cuando y en que nivel se registran en la traza por
-  quien llama a ``engage`` (ver loop.py).
+- Out of band: it is its own endpoint (here, a file/flag and an ``engage``
+  method that does not go through any agent or the model).
+- Fail-closed: the loop checks ``is_engaged`` before EVERY step; if the flag is
+  set, no new step begins. The effect is immediate.
+- Measurable: between ``engage()`` and the loop's next check there is no wait;
+  the <5 s target is met because the check precedes each step.
+- Audited: who engaged it, when and at what level are recorded in the trace by
+  whoever calls ``engage`` (see loop.py).
 
-El nivel por-runner y por-agente llega en fases posteriores (sandboxes,
-concesiones de secretos). Aqui dejamos el gancho (``engaged_scopes``) para no
-tener que rehacer la interfaz.
+The per-runner and per-agent level comes in later phases (sandboxes, secret
+grants). Here we leave the hook (``engaged_scopes``) so the interface does not
+have to be reworked.
 """
 from __future__ import annotations
 
@@ -35,12 +35,13 @@ class KillSwitchStatus:
 
 
 class KillSwitch:
-    """Interruptor de parada seguro para hilos.
+    """Thread-safe stop switch.
 
-    No pide a nadie que pare: solo pone un flag que el bucle respeta antes de
-    cada paso. 'Matar de verdad' (arbol de procesos, revocar credenciales) vive
-    en el ejecutor y en el gestor de secretos; en fase 1 el flag basta porque la
-    ejecucion es sincrona y el bucle es el unico que lanza pasos.
+    It does not ask anyone to stop: it only sets a flag that the loop honors
+    before each step. 'Really killing' (process tree, revoking credentials)
+    lives in the executor and the secrets manager; in phase 1 the flag is enough
+    because execution is synchronous and the loop is the only one launching
+    steps.
     """
 
     def __init__(self) -> None:
@@ -50,10 +51,10 @@ class KillSwitch:
         self._reason = ""
         self._who = ""
         self._at: datetime | None = None
-        # Nivel fino (fase 3): parada por alcance/agente sin frenar todo.
+        # Fine-grained level (phase 3): stop by scope/agent without halting all.
         self._scopes: dict[str, KillSwitchStatus] = {}
-        # Oyentes a los que avisar cuando se engancha un alcance (p. ej. el
-        # gestor de secretos, para revocar sus credenciales efimeras).
+        # Listeners to notify when a scope is engaged (e.g. the secrets manager,
+        # to revoke its ephemeral credentials).
         self._listeners: list = []
 
     def engage(self, reason: str, who: str, level: str = "global") -> KillSwitchStatus:
@@ -63,21 +64,21 @@ class KillSwitch:
             self._reason = reason
             self._who = who
             self._at = datetime.now(timezone.utc)
-            # Construir el estado aqui dentro: self.status() reacquiriria el lock
-            # (no reentrante) y bloquearia.
+            # Build the status in here: self.status() would reacquire the lock
+            # (not reentrant) and deadlock.
             status = KillSwitchStatus(
                 engaged=self._engaged, level=self._level, reason=self._reason,
                 who=self._who, at=self._at,
             )
             listeners = list(self._listeners)
-        # Avisar fuera del lock para no bloquear si un oyente reentra.
+        # Notify outside the lock so we do not deadlock if a listener reenters.
         for cb in listeners:
-            cb(None, status)   # scope=None => parada global
+            cb(None, status)   # scope=None => global stop
         return status
 
     def engage_scope(self, scope_id: str, reason: str, who: str) -> KillSwitchStatus:
-        """Nivel fino: para solo ``scope_id`` (un runner/agente/ejercicio), sin
-        frenar el resto. La parada global siempre prevalece sobre esto."""
+        """Fine-grained level: stops only ``scope_id`` (a runner/agent/exercise),
+        without halting the rest. The global stop always prevails over this."""
         with self._lock:
             status = KillSwitchStatus(
                 engaged=True, level="scope", reason=reason, who=who,
@@ -90,10 +91,10 @@ class KillSwitch:
         return status
 
     def add_listener(self, callback) -> None:
-        """Registra ``callback(scope_id_or_None, status)`` para cada engage.
+        """Register ``callback(scope_id_or_None, status)`` for each engage.
 
-        ``scope_id=None`` significa parada global. Lo usa el gestor de secretos
-        para revocar leases al activarse el kill switch."""
+        ``scope_id=None`` means global stop. The secrets manager uses it to
+        revoke leases when the kill switch is engaged."""
         with self._lock:
             self._listeners.append(callback)
 
@@ -102,7 +103,7 @@ class KillSwitch:
             return dict(self._scopes)
 
     def reset(self) -> None:
-        """Reanudar exige una accion explicita (la propuesta lo pide)."""
+        """Resuming requires an explicit action (the proposal requires it)."""
         with self._lock:
             self._engaged = False
             self._level = ""
@@ -121,7 +122,7 @@ class KillSwitch:
             return self._engaged
 
     def is_engaged_for(self, scope_id: str) -> bool:
-        """True si hay parada global O una parada fina para ``scope_id``."""
+        """True if there is a global stop OR a fine-grained stop for ``scope_id``."""
         with self._lock:
             return self._engaged or scope_id in self._scopes
 

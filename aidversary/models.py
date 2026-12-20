@@ -1,12 +1,12 @@
-"""Modelos de datos del nucleo.
+"""Core data models.
 
-Entidades alineadas con la propuesta de arquitectura (seccion "Modelo de datos
-de resultados y cobertura"): Technique, Procedure, Run, Observation,
-DetectionHit, Score. Aqui van tambien los tipos auxiliares del bucle: los
-hechos del planificador, las expectativas de telemetria y los niveles de riesgo.
+Entities aligned with the architecture proposal (section "Results and coverage
+data model"): Technique, Procedure, Run, Observation, DetectionHit, Score. The
+loop's auxiliary types also live here: the planner's facts, the telemetry
+expectations and the risk levels.
 
-Todo es determinista y serializable. Nada de este modulo depende de IA ni de
-conectores externos.
+Everything is deterministic and serializable. Nothing in this module depends on
+AI or external connectors.
 """
 from __future__ import annotations
 
@@ -17,17 +17,17 @@ from typing import Any
 
 
 class RiskLevel(enum.IntEnum):
-    """Nivel de riesgo de un procedimiento (R0 a R4).
+    """Risk level of a procedure (R0 to R4).
 
-    Es un IntEnum a proposito: el guardarrail compara con <= contra el maximo
-    permitido por el alcance.
+    It is an IntEnum on purpose: the guardrail compares with <= against the
+    maximum allowed by the scope.
     """
 
-    R0 = 0  # Lectura: consultas al SIEM, leer eventos, trabajo del analista.
-    R1 = 1  # Bajo: descubrimiento y enumeracion, ejecucion benigna.
-    R2 = 2  # Medio: persistencia reversible, tareas programadas, registro.
-    R3 = 3  # Alto: volcado de credenciales, movimiento lateral, acciones en DC.
-    R4 = 4  # Critico: destructivo o cambios en la identidad del dominio.
+    R0 = 0  # Read-only: SIEM queries, reading events, analyst work.
+    R1 = 1  # Low: discovery and enumeration, benign execution.
+    R2 = 2  # Medium: reversible persistence, scheduled tasks, logging.
+    R3 = 3  # High: credential dumping, lateral movement, actions on the DC.
+    R4 = 4  # Critical: destructive or changes to the domain identity.
 
     @classmethod
     def parse(cls, value: "str | int | RiskLevel") -> "RiskLevel":
@@ -42,28 +42,28 @@ class RiskLevel(enum.IntEnum):
 
 
 class Result(enum.Enum):
-    """Escala de resultados de la rubrica, de mejor a peor, mas 'no medido'.
+    """Rubric result scale, best to worst, plus 'not measured'.
 
-    El orden de la escala esta en ``SCALE`` (scoring.py). ``NOT_MEASURED`` y
-    ``ERROR`` no cuentan para cobertura.
+    The scale order is in ``SCALE`` (scoring.py). ``NOT_MEASURED`` and ``ERROR``
+    do not count toward coverage.
     """
 
-    BLOCKED = "bloqueado"        # El control impidio la ejecucion (EDR, AppLocker).
-    ALERTED = "alertado"         # Hay alerta o notable en la ventana del run.
-    DETECTED = "detectado"       # Una regla coincide al probarla, pero no alerto.
-    LOGGED = "registrado"        # Llego la telemetria esperada; ninguna regla la cubre.
-    NOT_LOGGED = "no_registrado"  # No llego la telemetria esperada.
-    ERROR = "error"              # Fallo de ejecucion o del SIEM; no cuenta.
-    NOT_MEASURED = "no_medido"   # No se pudo medir; no cuenta como fallo.
+    BLOCKED = "bloqueado"        # The control blocked execution (EDR, AppLocker).
+    ALERTED = "alertado"         # There is an alert or notable in the run window.
+    DETECTED = "detectado"       # A rule matches when tested, but it did not alert.
+    LOGGED = "registrado"        # The expected telemetry arrived; no rule covers it.
+    NOT_LOGGED = "no_registrado"  # The expected telemetry did not arrive.
+    ERROR = "error"              # Execution or SIEM failure; does not count.
+    NOT_MEASURED = "no_medido"   # Could not be measured; does not count as a failure.
 
 
 @dataclass(frozen=True)
 class Fact:
-    """Un hecho del estado del ejercicio para el planificador.
+    """A fact in the exercise state, for the planner.
 
-    Ejemplos: ``Fact("acceso_inicial", ("evildev",))``,
-    ``Fact("credencial", ("evilcorp", "jdoe"))``. Es inmutable y hashable para
-    poder formar el conjunto-estado.
+    Examples: ``Fact("acceso_inicial", ("evildev",))``,
+    ``Fact("credencial", ("evilcorp", "jdoe"))``. It is immutable and hashable so
+    it can form the state set.
     """
 
     predicate: str
@@ -85,25 +85,25 @@ class Fact:
 
 @dataclass(frozen=True)
 class TelemetryExpectation:
-    """Que telemetria deberia verse si el procedimiento se ejecuto.
+    """What telemetry should be visible if the procedure ran.
 
-    En la arquitectura las expectativas se escriben en Sigma y pySigma las
-    traduce. En fase 1 guardamos una forma minima normalizada mas, de forma
-    opcional, una consulta nativa por SIEM que tiene prioridad (clave = nombre
-    del SIEM, p.ej. "splunk").
+    In the architecture, expectations are written in Sigma and pySigma
+    translates them. In phase 1 we store a minimal normalized form plus,
+    optionally, a native per-SIEM query that takes priority (key = SIEM name,
+    e.g. "splunk").
     """
 
     description: str
-    logsource: str                       # p.ej. "sysmon" o "security"
-    event_id: int | None = None          # p.ej. 1 (Sysmon ProcessCreate), 4688
-    # Indicios que deben aparecer en el evento (en CIM o campos normalizados).
+    logsource: str                       # e.g. "sysmon" or "security"
+    event_id: int | None = None          # e.g. 1 (Sysmon ProcessCreate), 4688
+    # Indicators that must appear in the event (in CIM or normalized fields).
     indicators: tuple[str, ...] = ()
     native_query: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
 class ExpectedDetection:
-    """Una deteccion que se espera que exista (regla conocida) para esta tecnica."""
+    """A detection expected to exist (a known rule) for this technique."""
 
     rule_name: str
     technique_id: str
@@ -112,9 +112,9 @@ class ExpectedDetection:
 
 @dataclass(frozen=True)
 class Technique:
-    """Tecnica de ATT&CK. Se carga del STIX oficial de MITRE; version fijada."""
+    """ATT&CK technique. Loaded from MITRE's official STIX; version pinned."""
 
-    attack_id: str              # p.ej. "T1558.003"
+    attack_id: str              # e.g. "T1558.003"
     name: str
     tactics: tuple[str, ...]
     attack_version: str = ""
@@ -122,27 +122,27 @@ class Technique:
 
 @dataclass(frozen=True)
 class Procedure:
-    """Un procedimiento del catalogo.
+    """A catalog procedure.
 
-    Compatible en espiritu con Atomic Red Team (YAML) mas los campos propios de
-    la arquitectura: precondiciones/efectos para el encadenado, nivel de riesgo,
-    limpieza y su verificacion, expectativas de telemetria y detecciones
-    esperadas. Versionado en git; cada run guarda id, version y hash.
+    Compatible in spirit with Atomic Red Team (YAML) plus the architecture's own
+    fields: preconditions/effects for chaining, risk level, cleanup and its
+    verification, telemetry expectations and expected detections. Versioned in
+    git; each run stores id, version and hash.
     """
 
-    id: str                     # id interno del procedimiento (estable)
-    version: str                # version semantica
+    id: str                     # internal procedure id (stable)
+    version: str                # semantic version
     technique_id: str           # T####[.###]
     tactics: tuple[str, ...]
     name: str
     description: str
     platform: str               # "windows" | "linux" | ...
     executor: str               # "powershell" | "cmd" | "sh" | ...
-    command: str                # comando; puede llevar {marker} y parametros {param}
-    cleanup: str = ""           # paso de limpieza
-    cleanup_verify: str = ""    # verificacion de que la limpieza no dejo residuos
+    command: str                # command; may carry {marker} and {param} parameters
+    cleanup: str = ""           # cleanup step
+    cleanup_verify: str = ""    # verification that cleanup left no residue
     risk: RiskLevel = RiskLevel.R1
-    # Modelo de estados: que hechos necesita y cuales produce.
+    # State model: which facts it needs and which it produces.
     requires: tuple[Fact, ...] = ()
     provides: tuple[Fact, ...] = ()
     parameters: dict[str, str] = field(default_factory=dict)
@@ -150,7 +150,7 @@ class Procedure:
     expected_detections: tuple[ExpectedDetection, ...] = ()
     source: str = ""            # "atomic-red-team" | "propio" | "derivado"
     license: str = ""
-    # Puerto/protocolo principal que toca (para validar contra el alcance).
+    # Main port/protocol it touches (to validate against the scope).
     port: int | None = None
 
     @property
@@ -159,13 +159,13 @@ class Procedure:
 
 
 # ---------------------------------------------------------------------------
-# Entidades de resultado (persistidas en SQLite en fase 1).
+# Result entities (persisted in SQLite in phase 1).
 # ---------------------------------------------------------------------------
 
 
 @dataclass
 class Run:
-    """Una ejecucion concreta. Inmutable una vez cerrada."""
+    """A concrete execution. Immutable once closed."""
 
     run_id: str
     procedure_id: str
@@ -174,15 +174,15 @@ class Run:
     technique_id: str
     host: str
     user: str
-    marker: str                 # el run_id inyectado para correlacionar en el SIEM
+    marker: str                 # the run_id injected to correlate in the SIEM
     command: str
     exercise: str
     scope_hash: str
     campaign: str = ""
-    tenant: str = ""            # cliente/inquilino (multi-tenant, fase 5)
-    started_at: datetime | None = None   # reloj del host
+    tenant: str = ""            # client/tenant (multi-tenant, phase 5)
+    started_at: datetime | None = None   # host clock
     ended_at: datetime | None = None
-    clock_offset_seconds: float = 0.0     # desfase host vs orquestador
+    clock_offset_seconds: float = 0.0     # host vs orchestrator offset
     exit_code: int | None = None
     stdout_hash: str = ""
     pid: int | None = None
@@ -197,7 +197,7 @@ class Run:
 
 @dataclass
 class Observation:
-    """Una observacion del SIEM para un run. Una por SIEM y por pregunta."""
+    """A SIEM observation for a run. One per SIEM and per question."""
 
     run_id: str
     siem: str
@@ -210,7 +210,7 @@ class Observation:
 
 @dataclass
 class DetectionHit:
-    """Alerta normalizada desde notables o fired alerts."""
+    """Alert normalized from notables or fired alerts."""
 
     run_id: str
     siem: str
@@ -224,7 +224,7 @@ class DetectionHit:
 
 @dataclass
 class Score:
-    """Resultado puntuado de un run segun la rubrica."""
+    """A run's scored result according to the rubric."""
 
     run_id: str
     siem: str
@@ -236,9 +236,9 @@ class Score:
 
 @dataclass(frozen=True)
 class AdversaryProfile:
-    """Perfil de adversario: organiza el catalogo por grupos de ATT&CK."""
+    """Adversary profile: organizes the catalog by ATT&CK groups."""
 
-    group_id: str               # id del grupo en ATT&CK (p.ej. G0016 APT29)
+    group_id: str               # ATT&CK group id (e.g. G0016 APT29)
     name: str
     procedure_ids: tuple[str, ...]
     tactic_order: tuple[str, ...] = ()

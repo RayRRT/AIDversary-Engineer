@@ -1,11 +1,11 @@
-"""Capa de abstraccion de SIEM.
+"""SIEM abstraction layer.
 
-El nucleo solo conoce esta interfaz y unos modelos normalizados; cada SIEM es un
-plugin que la implementa. Splunk es el primero; anadir Elastic, Sentinel o
-QRadar no deberia tocar el bucle ni la puntuacion.
+The core only knows this interface and a few normalized models; each SIEM is a
+plugin that implements it. Splunk is the first; adding Elastic, Sentinel or
+QRadar should not touch the loop or the scoring.
 
-El bucle consulta las *capacidades* declaradas (``supports_alerts``,
-``supports_rule_test``, ``supports_deploy``) en lugar de preguntar que SIEM es.
+The loop queries the declared *capabilities* (``supports_alerts``,
+``supports_rule_test``, ``supports_deploy``) instead of asking which SIEM it is.
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ class TimeWindow:
 
 @dataclass
 class TelemetryEvent:
-    """Evento normalizado (campos en CIM: dest, user, process, parent_process)."""
+    """Normalized event (CIM fields: dest, user, process, parent_process)."""
 
     event_id: str
     time: datetime
@@ -58,47 +58,47 @@ class HealthStatus:
 
 
 class SiemConnector(ABC):
-    """Interfaz minima que el bucle usa. Cada conector declara sus capacidades."""
+    """Minimal interface the loop uses. Each connector declares its capabilities."""
 
     name: str = "base"
     capabilities: SiemCapabilities = SiemCapabilities()
 
     @abstractmethod
     def health(self) -> HealthStatus:
-        """Estado, version y capacidades. Usado en pre-vuelo y arranque."""
+        """Status, version and capabilities. Used in preflight and startup."""
 
     @abstractmethod
     def ingest_lag(self, index: str) -> float:
-        """Segundos de retraso de indexacion medidos, para calibrar la espera."""
+        """Measured indexing lag in seconds, to calibrate the wait."""
 
     @abstractmethod
     def search_telemetry(
         self, expectation: TelemetryExpectation, window: TimeWindow, host: str, marker: str
     ) -> list[TelemetryEvent]:
-        """Paso Consultar, pregunta 1: ¿llego la telemetria esperada?"""
+        """Query step, question 1: did the expected telemetry arrive?"""
 
     @abstractmethod
     def fetch_alerts(self, window: TimeWindow, host: str, marker: str) -> list[DetectionHit]:
-        """Paso Consultar, pregunta 2: ¿salto alguna deteccion/alerta?"""
+        """Query step, question 2: did any detection/alert fire?"""
 
     def list_rules(self) -> list[DetectionRule]:
-        """Reglas con tecnicas mapeadas (cobertura teorica). Opcional."""
+        """Rules with mapped techniques (theoretical coverage). Optional."""
         return []
 
     def test_rule(self, query: str, window: TimeWindow) -> int:
-        """Numero de coincidencias de una consulta sin desplegarla. Opcional."""
-        raise NotImplementedError("este conector no soporta test_rule")
+        """Number of matches for a query without deploying it. Optional."""
+        raise NotImplementedError("this connector does not support test_rule")
 
     def test_detection(self, rule_name: str, window: TimeWindow,
                        host: str, marker: str) -> int:
-        """¿Coincidiria la regla conocida ``rule_name`` con nuestra actividad?
+        """Would the known rule ``rule_name`` match our activity?
 
-        Devuelve el numero de coincidencias de la regla real sobre la ventana,
-        acotadas a nuestro run. 0 si la regla no se puede resolver: no se fabrica
-        un 'detectado'. Opcional.
+        Returns the number of matches for the real rule over the window,
+        scoped to our run. 0 if the rule cannot be resolved: a 'detectado' is
+        not fabricated. Optional.
         """
-        raise NotImplementedError("este conector no soporta test_detection")
+        raise NotImplementedError("this connector does not support test_detection")
 
     def deploy_rule(self, rule: DetectionRule) -> str:
-        """Despliega una regla (fase tardia, solo con aprobacion). Opcional."""
-        raise NotImplementedError("este conector no soporta deploy_rule")
+        """Deploys a rule (late phase, only with approval). Optional."""
+        raise NotImplementedError("this connector does not support deploy_rule")

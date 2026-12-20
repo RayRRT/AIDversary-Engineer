@@ -1,10 +1,10 @@
-# Ejemplo SINTETICO de autoria propia (no copiado de fuentes publicas).
-# Solo para demostrar el conversor Sigma -> SPL sin descargar nada.
+# SYNTHETIC self-authored example (not copied from public sources).
+# Only to demonstrate the Sigma -> SPL converter without downloading anything.
 title: Process Discovery via tasklist
 id: aidv-0001-0000-0000-0000-000000000001
 status: experimental
-description: Enumeracion de procesos con tasklist (emulacion T1057).
-author: AIDversary (ejemplo)
+description: Process enumeration with tasklist (T1057 emulation).
+author: AIDversary (example)
 level: low
 tags:
   - attack.discovery
@@ -13,12 +13,13 @@ logsource:
   category: process_creation
   product: windows
 detection:
-  # Casa el cmdline del proceso hijo directo (que ademas arrastra el marcador en
-  # su ParentCommandLine), no el Image del nieto tasklist.exe: asi la alerta se
-  # correlaciona con el run. Leccion del bucle cerrado (marcador = ParentCmdLine).
+  # Matches the cmdline of the direct child process (which also carries the
+  # marker in its ParentCommandLine), not the Image of the tasklist.exe
+  # grandchild: this way the alert correlates with the run. Lesson of the closed
+  # loop (marker = ParentCmdLine).
   selection:
     EventID: 1
     CommandLine|contains: 'tasklist'
   condition: selection
 falsepositives:
-  - Inventario legitimo de administracion
+  - Legitimate administration inventory

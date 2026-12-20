@@ -1,6 +1,6 @@
-"""Orquestador continuo: ciclos durables, intervalo, reanudacion y kill switch.
+"""Continuous orchestrator: durable cycles, interval, resume and kill switch.
 
-Reloj y 'sleep' inyectados -> instantaneo y determinista.
+Injected clock and 'sleep' -> instantaneous and deterministic.
 """
 from datetime import datetime, timedelta, timezone
 
@@ -23,7 +23,7 @@ class _Result:
 
 
 class _FakeLoop:
-    """Bucle de mentira: devuelve un resultado con N reports."""
+    """Fake loop: returns a result with N reports."""
     def __init__(self, reports=3, killed=False):
         self._reports = reports
         self._killed = killed
@@ -54,7 +54,7 @@ def test_sleeps_between_cycles_not_after_last(tmp_path):
     sched.create_campaign(campaign_id="c1", exercise="e", scope_hash="h",
                           interval_seconds=60, max_cycles=3)
     sched.run_campaign("c1")
-    # 3 ciclos => se duerme 2 veces (entre ciclos, no tras el ultimo).
+    # 3 cycles => it sleeps twice (between cycles, not after the last one).
     assert sleeps == [60, 60]
 
 
@@ -63,7 +63,7 @@ def test_resume_continues_from_persisted_state(tmp_path):
     sched.create_campaign(campaign_id="c1", exercise="e", scope_hash="h",
                           interval_seconds=0, max_cycles=5)
     sched.run_campaign("c1")
-    # Nuevo scheduler sobre el MISMO store: la campana ya esta completa.
+    # New scheduler over the SAME store: the campaign is already complete.
     sched2 = ContinuousScheduler(store=store, loop_factory=lambda: _FakeLoop(),
                                  clock=_FakeClock(), sleep=lambda s: None)
     st = sched2.run_campaign("c1")
@@ -83,11 +83,11 @@ def test_kill_switch_stops_before_cycle(tmp_path):
     st = sched.run_campaign("c1")
     assert st.status == "killed"
     assert st.cycles_done == 0
-    assert calls["n"] == 0   # no se ejecuto ningun ciclo
+    assert calls["n"] == 0   # no cycle was run
 
 
 def test_kill_mid_campaign_via_loop_result(tmp_path):
-    # El bucle devuelve stopped_by_kill_switch en el primer ciclo.
+    # The loop returns stopped_by_kill_switch on the first cycle.
     sched, _ = _scheduler(tmp_path, lambda: _FakeLoop(killed=True))
     sched.create_campaign(campaign_id="c1", exercise="e", scope_hash="h",
                           interval_seconds=0, max_cycles=10)

@@ -1,21 +1,23 @@
-"""Conversor Sigma -> SPL, consciente del perfil de campos.
+"""Sigma -> SPL converter, aware of the field profile.
 
-Honestidad por diseno: soporta un subconjunto de la gramatica de ``condition``
-de Sigma y de los modificadores de campo. Ante algo fuera del subconjunto lanza
-``SigmaConversionError`` en lugar de producir una SPL que casaria de menos o de
-mas. Asi una regla importada o convierte bien o se sabe que no se pudo.
+Honest by design: it supports a subset of Sigma's ``condition`` grammar and of
+the field modifiers. Faced with anything outside the subset it raises
+``SigmaConversionError`` instead of producing SPL that would match too little or
+too much. This way an imported rule either converts correctly or it is known
+that it could not be converted.
 
-Gramatica de condition soportada
---------------------------------
+Supported condition grammar
+----------------------------
     expr   := term (OR term)*
     term   := factor (AND factor)*
     factor := NOT factor | '(' expr ')' | quant | NAME
     quant  := ('1' | 'all') 'of' (NAME['*'] | 'them')
 
-Modificadores de campo soportados: ``contains``, ``startswith``, ``endswith``,
-``all`` y la igualdad simple. En modo ``rawtext`` todos degradan al valor como
-termino de texto pleno (los comodines se recortan). ``EventID`` se traduce a
-``EventCode=N`` (si existe en el lab, aunque el resto de campos no).
+Supported field modifiers: ``contains``, ``startswith``, ``endswith``,
+``all`` and simple equality. In ``rawtext`` mode they all degrade to the value
+as a full-text term (wildcards are trimmed). ``EventID`` is translated to
+``EventCode=N`` (which does exist in the lab, even though the other fields do
+not).
 """
 from __future__ import annotations
 
@@ -28,11 +30,11 @@ from .sigma import SigmaRule
 
 
 class SigmaConversionError(Exception):
-    """No se pudo convertir la regla al subconjunto soportado."""
+    """The rule could not be converted to the supported subset."""
 
 
 # --------------------------------------------------------------------------
-# AST de la condition
+# condition AST
 # --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -42,8 +44,8 @@ class _Ref:
 
 @dataclass(frozen=True)
 class _Quant:
-    mode: str          # "1" o "all"
-    pattern: str       # nombre, "nombre*" o "them"
+    mode: str          # "1" or "all"
+    pattern: str       # name, "name*" or "them"
 
 
 @dataclass(frozen=True)
@@ -62,7 +64,7 @@ class _Or:
 
 
 def _tokenize(condition: str) -> list[str]:
-    # Separa parentesis como tokens propios.
+    # Split parentheses out as their own tokens.
     spaced = condition.replace("(", " ( ").replace(")", " ) ")
     return spaced.split()
 
@@ -84,7 +86,7 @@ class _Parser:
         node = self.parse_expr()
         if self.peek() is not None:
             raise SigmaConversionError(
-                f"condition no soportada: sobra '{self.peek()}'"
+                f"unsupported condition: leftover '{self.peek()}'"
             )
         return node
 
@@ -105,7 +107,7 @@ class _Parser:
     def parse_factor(self):
         tok = self.peek()
         if tok is None:
-            raise SigmaConversionError("condition incompleta")
+            raise SigmaConversionError("incomplete condition")
         low = tok.lower()
         if low == "not":
             self.next()
@@ -114,36 +116,36 @@ class _Parser:
             self.next()
             node = self.parse_expr()
             if self.peek() != ")":
-                raise SigmaConversionError("falta ')' en la condition")
+                raise SigmaConversionError("missing ')' in the condition")
             self.next()
             return node
         if low in ("1", "all"):
             return self.parse_quant()
-        # nombre de bloque
+        # block name
         self.next()
         return _Ref(tok)
 
     def parse_quant(self):
-        mode = self.next().lower()           # "1" o "all"
+        mode = self.next().lower()           # "1" or "all"
         of = self.peek()
         if (of or "").lower() != "of":
-            raise SigmaConversionError(f"se esperaba 'of' tras '{mode}'")
+            raise SigmaConversionError(f"expected 'of' after '{mode}'")
         self.next()
         pat = self.peek()
         if pat is None:
-            raise SigmaConversionError("cuantificador sin patron")
+            raise SigmaConversionError("quantifier without pattern")
         self.next()
         return _Quant(mode="1" if mode == "1" else "all", pattern=pat)
 
 
 def _parse_condition(condition: str):
     if not condition.strip():
-        raise SigmaConversionError("condition vacia")
+        raise SigmaConversionError("empty condition")
     return _Parser(_tokenize(condition)).parse()
 
 
 # --------------------------------------------------------------------------
-# Bloque de seleccion -> fragmento SPL
+# Selection block -> SPL fragment
 # --------------------------------------------------------------------------
 
 _MODIFIERS = {"contains", "startswith", "endswith", "all", "re", "cased"}
@@ -155,11 +157,11 @@ def _split_field(key: str) -> tuple[str, list[str]]:
 
 
 def _term(value: Any) -> str:
-    """Un valor -> termino de texto pleno citado.
+    """A value -> quoted full-text term.
 
-    Recorta los comodines ``*`` y la barra inicial de ruta (p. ej. ``endswith:
-    \\tasklist.exe`` -> ``tasklist.exe``), pero PRESERVA los espacios internos:
-    en ``contains: ' user '`` los espacios son significativos.
+    Trims the ``*`` wildcards and the leading path backslash (e.g. ``endswith:
+    \\tasklist.exe`` -> ``tasklist.exe``), but PRESERVES the inner spaces: in
+    ``contains: ' user '`` the spaces are significant.
     """
     s = str(value).strip("*").lstrip("\\")
     s = s.replace('"', '\\"')
@@ -182,9 +184,9 @@ def _field_fragment(key: str, value: Any, profile: FieldProfile) -> str | None:
     unknown = [m for m in mods if m not in _MODIFIERS]
     if unknown:
         raise SigmaConversionError(
-            f"modificador de campo no soportado: {unknown} en '{key}'"
+            f"unsupported field modifier: {unknown} in '{key}'"
         )
-    # EventID casa en el lab como EventCode aunque no haya extraccion de campos.
+    # EventID matches in the lab as EventCode even without field extraction.
     if field_name.lower() in ("eventid", "eventcode"):
         vals = value if isinstance(value, list) else [value]
         frags = [f"EventCode={int(v)}" for v in vals]
@@ -192,14 +194,14 @@ def _field_fragment(key: str, value: Any, profile: FieldProfile) -> str | None:
 
     values = value if isinstance(value, list) else [value]
     if value is None:
-        # Sigma usa null para "campo ausente"; no lo soportamos en rawtext.
-        raise SigmaConversionError(f"valor null no soportado en '{key}'")
+        # Sigma uses null for "field absent"; we do not support it in rawtext.
+        raise SigmaConversionError(f"null value not supported in '{key}'")
 
     if profile.field_extraction:
         spl_field = profile.map_field(field_name)
         frags = [f"{spl_field}={_cim_value(v, mods)}" for v in values]
     else:
-        # rawtext: cada valor es un termino de texto pleno.
+        # rawtext: each value is a full-text term.
         frags = [_term(v) for v in values]
     if len(frags) == 1:
         return frags[0]
@@ -207,19 +209,19 @@ def _field_fragment(key: str, value: Any, profile: FieldProfile) -> str | None:
 
 
 def _block_fragment(block: Any, profile: FieldProfile) -> str:
-    """Un bloque de seleccion -> fragmento SPL (ya parentizado si compone)."""
+    """A selection block -> SPL fragment (already parenthesized if composite)."""
     if isinstance(block, dict):
-        # Dentro de un mapa: claves en AND.
+        # Inside a map: keys in AND.
         frags = []
         for key, value in block.items():
             frag = _field_fragment(key, value, profile)
             if frag:
                 frags.append(frag)
         if not frags:
-            raise SigmaConversionError("bloque de seleccion vacio")
+            raise SigmaConversionError("empty selection block")
         return frags[0] if len(frags) == 1 else "(" + " ".join(frags) + ")"
     if isinstance(block, list):
-        # Lista: items en OR. Items simples = termino; items mapa = AND interno.
+        # List: items in OR. Simple items = term; map items = internal AND.
         frags = []
         for item in block:
             if isinstance(item, dict):
@@ -227,7 +229,7 @@ def _block_fragment(block: Any, profile: FieldProfile) -> str:
             else:
                 frags.append(_term(item))
         return frags[0] if len(frags) == 1 else "(" + " OR ".join(frags) + ")"
-    # Escalar suelto (keyword): termino.
+    # Bare scalar (keyword): term.
     return _term(block)
 
 
@@ -240,14 +242,14 @@ def _resolve_pattern(pattern: str, blocks: dict[str, Any]) -> list[str]:
     else:
         names = [pattern] if pattern in blocks else []
     if not names:
-        raise SigmaConversionError(f"el patron '{pattern}' no casa ningun bloque")
+        raise SigmaConversionError(f"pattern '{pattern}' matches no block")
     return names
 
 
 def _render(node: Any, blocks: dict[str, Any], profile: FieldProfile) -> str:
     if isinstance(node, _Ref):
         if node.name not in blocks:
-            raise SigmaConversionError(f"bloque desconocido: '{node.name}'")
+            raise SigmaConversionError(f"unknown block: '{node.name}'")
         return _block_fragment(blocks[node.name], profile)
     if isinstance(node, _Quant):
         names = _resolve_pattern(node.pattern, blocks)
@@ -262,11 +264,11 @@ def _render(node: Any, blocks: dict[str, Any], profile: FieldProfile) -> str:
         return "(" + " ".join(_render(c, blocks, profile) for c in node.children) + ")"
     if isinstance(node, _Or):
         return "(" + " OR ".join(_render(c, blocks, profile) for c in node.children) + ")"
-    raise SigmaConversionError(f"nodo de condition no soportado: {node!r}")
+    raise SigmaConversionError(f"unsupported condition node: {node!r}")
 
 
 def _strip_outer_parens(spl: str) -> str:
-    # Cosmetico: quita un par de parentesis externos redundantes.
+    # Cosmetic: removes a redundant outer pair of parentheses.
     if spl.startswith("(") and spl.endswith(")"):
         depth = 0
         for i, ch in enumerate(spl):
@@ -281,15 +283,15 @@ def _strip_outer_parens(spl: str) -> str:
 
 
 def to_splunk(rule: SigmaRule, profile: FieldProfile) -> str:
-    """Convierte una ``SigmaRule`` a SPL de busqueda segun el perfil de campos.
+    """Converts a ``SigmaRule`` to search SPL according to the field profile.
 
-    Devuelve la SPL de COINCIDENCIA (sin agregacion ni marcador): es una regla de
-    comportamiento, no la consulta de un run concreto. El despliegue le anade la
-    ventana y, si se quiere, ``| stats`` por host/usuario.
+    Returns the MATCH SPL (without aggregation or marker): it is a behavioral
+    rule, not the query of a specific run. The deployment adds the time window
+    and, if desired, ``| stats`` by host/user.
     """
     blocks = rule.selection_blocks
     if not blocks:
-        raise SigmaConversionError("la regla no tiene bloques de seleccion")
+        raise SigmaConversionError("the rule has no selection blocks")
     ast = _parse_condition(rule.condition)
     body = _strip_outer_parens(_render(ast, blocks, profile))
     index = profile.index_for(rule.logsource)

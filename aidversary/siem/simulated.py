@@ -1,12 +1,12 @@
-"""SIEM simulado en memoria.
+"""In-memory simulated SIEM.
 
-Implementa ``SiemConnector`` de forma determinista para poder recorrer el bucle
-sin laboratorio. El ejecutor simulado le "emite" telemetria y alertas (actua de
-``EventSink``), y aqui se consultan por marcador, host y ventana, igual que haria
-el conector real contra Splunk.
+Implements ``SiemConnector`` deterministically so the loop can be run without a
+lab. The simulated executor "emits" telemetry and alerts to it (acts as an
+``EventSink``), and here they are queried by marker, host and window, just as
+the real connector would against Splunk.
 
-El emparejamiento por marcador (el run_id en el evento) es la correlacion de
-nivel 1, la mas fiable, descrita en la arquitectura.
+Marker matching (the run_id in the event) is the level 1 correlation, the most
+reliable one, described in the architecture.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ class SimulatedSiem(SiemConnector):
         self._event_seq = 0
         self._rules = rules or []
 
-    # ---- EventSink (lo usa el ejecutor simulado) -------------------------
+    # ---- EventSink (used by the simulated executor) ----------------------
 
     def emit_telemetry(self, host: str, marker: str, logsource: str,
                       event_id: int | None, fields: dict, event_time: datetime) -> str:
@@ -61,7 +61,7 @@ class SimulatedSiem(SiemConnector):
 
     def health(self) -> HealthStatus:
         return HealthStatus(ok=True, version="sim-1.0", capabilities=self.capabilities,
-                           detail="SIEM simulado en memoria")
+                           detail="in-memory simulated SIEM")
 
     def ingest_lag(self, index: str) -> float:
         return self._ingest_lag
@@ -91,7 +91,7 @@ class SimulatedSiem(SiemConnector):
         for hit in self._alerts:
             if hit.host != host:
                 continue
-            # Correlacion nivel 1: marcador exacto. (nivel 2 por contexto iria aqui)
+            # Level 1 correlation: exact marker. (level 2 by context would go here)
             if hit.run_id != marker:
                 continue
             if not self._in_window(hit.alert_time, window):
@@ -103,14 +103,14 @@ class SimulatedSiem(SiemConnector):
         return list(self._rules)
 
     def test_rule(self, query: str, window: TimeWindow) -> int:
-        # Simulacion simple: cuenta eventos cuyo marcador aparece en la consulta.
+        # Simple simulation: counts events whose marker appears in the query.
         return sum(1 for ev in self._telemetry if ev.marker and ev.marker in query)
 
     def test_detection(self, rule_name: str, window: TimeWindow,
                        host: str, marker: str) -> int:
-        """Simulacion: una regla "coincide" si se emitio una alerta con ese
-        nombre para este marcador (reglas registradas via ``rules``). No fabrica
-        coincidencias a partir de la telemetria."""
+        """Simulation: a rule "matches" if an alert was emitted with that
+        name for this marker (rules registered via ``rules``). It does not
+        fabricate matches from telemetry."""
         names = {r.name for r in self._rules if r.enabled}
         if rule_name not in names:
             return 0

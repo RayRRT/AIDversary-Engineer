@@ -1,7 +1,7 @@
-"""Agentes de AIDversary (seam de fase 3).
+"""AIDversary agents (phase 3 seam).
 
-Deterministas por ahora (sin LLM). Un LLMAgent implementaria la misma interfaz
-mas adelante; sus propuestas siguen pasando por el guardarrail determinista.
+Deterministic for now (no LLM). An LLMAgent would implement the same interface
+later on; its proposals still go through the deterministic guardrail.
 """
 from .analyst import DeterministicAnalystAgent
 from .base import Agent, AgentProposal, LLMAgent
