@@ -1,0 +1,23 @@
+# Regla SINTETICA de autoria propia (no copiada de fuentes publicas).
+# Casa el cmdline del proceso (hijo directo `cmd /c` o `powershell -Command`,
+# que arrastra el marcador en su ParentCommandLine) con el token de la tecnica.
+# Comportamiento, no wrapper: la leccion del bucle cerrado (marcador=ParentCmdLine).
+title: Security Software Discovery via Get-MpComputerStatus
+id: aidv-0010-0000-0000-0000-000000000518
+status: experimental
+description: Descubrimiento de software de seguridad con Get-MpComputerStatus (T1518.001).
+author: AIDversary (reuso determinista)
+level: low
+tags:
+  - attack.discovery
+  - attack.t1518.001
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    EventID: 1
+    CommandLine|contains: 'Get-MpComputerStatus'
+  condition: selection
+falsepositives:
+  - Actividad administrativa legitima

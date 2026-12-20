@@ -1,0 +1,23 @@
+# Regla SINTETICA de autoria propia (no copiada de fuentes publicas).
+# Casa el cmdline del proceso (hijo directo `cmd /c` o `powershell -Command`,
+# que arrastra el marcador en su ParentCommandLine) con el token de la tecnica.
+# Comportamiento, no wrapper: la leccion del bucle cerrado (marcador=ParentCmdLine).
+title: Network Connections Discovery via netstat
+id: aidv-0005-0000-0000-0000-000000000049
+status: experimental
+description: Enumeracion de conexiones con netstat (T1049).
+author: AIDversary (reuso determinista)
+level: low
+tags:
+  - attack.discovery
+  - attack.t1049
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    EventID: 1
+    CommandLine|contains: 'netstat'
+  condition: selection
+falsepositives:
+  - Actividad administrativa legitima

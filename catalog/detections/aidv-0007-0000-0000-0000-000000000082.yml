@@ -1,0 +1,23 @@
+# Regla SINTETICA de autoria propia (no copiada de fuentes publicas).
+# Casa el cmdline del proceso (hijo directo `cmd /c` o `powershell -Command`,
+# que arrastra el marcador en su ParentCommandLine) con el token de la tecnica.
+# Comportamiento, no wrapper: la leccion del bucle cerrado (marcador=ParentCmdLine).
+title: System Information Discovery via systeminfo
+id: aidv-0007-0000-0000-0000-000000000082
+status: experimental
+description: Descubrimiento de informacion del sistema con systeminfo (T1082).
+author: AIDversary (reuso determinista)
+level: low
+tags:
+  - attack.discovery
+  - attack.t1082
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    EventID: 1
+    CommandLine|contains: 'systeminfo'
+  condition: selection
+falsepositives:
+  - Actividad administrativa legitima

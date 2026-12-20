@@ -1,0 +1,24 @@
+# Regla SINTETICA de autoria propia (no copiada de fuentes publicas).
+# Casa el cmdline del proceso (hijo directo `cmd /c` o `powershell -Command`,
+# que arrastra el marcador en su ParentCommandLine) con el token de la tecnica.
+# Comportamiento, no wrapper: la leccion del bucle cerrado (marcador=ParentCmdLine).
+title: File Deletion via Remove-Item Force
+id: aidv-0006-0000-0000-0000-000000000070
+status: experimental
+description: Borrado de indicador con Remove-Item -Force (T1070.004).
+author: AIDversary (reuso determinista)
+level: low
+tags:
+  - attack.defense-evasion
+  - attack.t1070.004
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  # cmdlet en proceso: sin pin de EventID (el token aparece en el
+  # evento marcado de scriptblock, no en creacion de proceso EID 1).
+  selection:
+    CommandLine|contains: 'Remove-Item'
+  condition: selection
+falsepositives:
+  - Actividad administrativa legitima

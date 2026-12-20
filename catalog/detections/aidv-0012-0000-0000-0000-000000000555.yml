@@ -1,0 +1,23 @@
+# Regla SINTETICA de autoria propia (no copiada de fuentes publicas).
+# Casa el cmdline del proceso (hijo directo `cmd /c` o `powershell -Command`,
+# que arrastra el marcador en su ParentCommandLine) con el token de la tecnica.
+# Comportamiento, no wrapper: la leccion del bucle cerrado (marcador=ParentCmdLine).
+title: Credentials From Password Stores via cmdkey
+id: aidv-0012-0000-0000-0000-000000000555
+status: experimental
+description: Enumeracion de credenciales almacenadas con cmdkey /list (T1555).
+author: AIDversary (reuso determinista)
+level: low
+tags:
+  - attack.credential-access
+  - attack.t1555
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection:
+    EventID: 1
+    CommandLine|contains: 'cmdkey'
+  condition: selection
+falsepositives:
+  - Actividad administrativa legitima
