@@ -129,9 +129,17 @@ memoria `lab-access-winrm`.
 | Bucle cerrado sobre T1016 | ✅ DEMOSTRADO | antes=`registrado` (gap) → desplegada regla pública a Splunk → re-emulado → después=`alertado` por regla de **comportamiento** "Network Configuration Discovery" (TTD 89s). Delta +1 real, certificado por el scorer |
 
 Hallazgo honesto: "11/17 alertadas" era engañoso — 9 alertaban solo por la regla
-de método *AIDV PowerShell Encoded Scriptblock Execution*. Detección real por
-comportamiento: **2/17**. Ver `docs/scoring-honesto.md`. Otro hallazgo: existe una
-regla *AIDV Remote System Discovery nltest* (T1018) que no cazó su run — revisar.
+de método *AIDV PowerShell Encoded Scriptblock Execution*. Ver `docs/scoring-honesto.md`.
+
+Baseline honesto (re-emulado con scoring método-vs-comportamiento y espera 75s):
+**5/17 alertadas por comportamiento** = 3 preexistentes (T1087.002, T1069.002,
+T1018) + 2 cerradas por el bucle hoy (T1016, T1057). Las otras 12 son gaps reales.
+
+Hallazgo de medición (clave): la espera por técnica debe ser **>= el periodo de la
+regla programada** (cron 60s). Con `--wait-min 25` la medición era flaky en ambos
+sentidos: sobrecontaba (9 falsos del wrapper) e infracontaba (T1018 tiene regla
+real pero su búsqueda programada no había corrido aún → salía `registrado`). Con
+`--wait-min 75` T1018 pasó a `alertado` (TTD 50). Usar >= 70s en runs reales.
 
 Tests: **118 → 124**. Nada destructivo; R2/R3 (persistencia, credenciales, LSASS,
 Kerberoasting, lateral) NO ejecutado — a la espera de decisión de Ray.
