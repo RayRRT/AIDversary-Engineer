@@ -6,9 +6,10 @@ trail of everything. This repository is **milestone 1 (phase 1)**: the
 deterministic skeleton of the loop, end to end, safe from day one.
 
 > **Guiding principle:** the AI decides *what* and explains *why*; the code decides
-> *how* and judges *whether*. In this phase there is **no AI and no dashboard**:
-> the whole path is deterministic and console-driven, so the core is reproducible
-> and auditable.
+> *how* and judges *whether*. The core stays **deterministic**: there is still **no
+> LLM** in the loop (phase-3 agents are deterministic stand-ins behind an LLM
+> seam), so every result is reproducible and auditable. A read-only dashboard
+> arrived in phase 2; the control path remains console-driven.
 
 Standalone tool (no shared code with any other project).
 
@@ -17,6 +18,17 @@ five techniques (including Kerberoasting) runs via agentless WinRM, is ingested 
 Splunk, triggers detection rules, and is scored up to `alerted`, with evidence
 cross-checked in Splunk and an intact hash-chained trace. See
 [`docs/validation.md`](docs/validation.md).
+
+**Phases 2–5 — deterministic skeletons built and tested in simulation** (coverage
+with expiry, ~32 procedures, continuous orchestration, dashboard, design graph,
+fine-grained kill switch, ephemeral credentials, supervisor, deterministic
+agents, correlation/SOC, adversary profiles, a JSON-protocol execution relay with
+a working Rust binary, an Elastic connector, and multi-tenant storage). The test
+suite is **106 passing**. Pieces that need external infrastructure (Temporal,
+OpenBao, a live Elastic, an LLM) ship as an interface plus a local provider and
+are marked as seams — see [`docs/roadmap-build-log.md`](docs/roadmap-build-log.md)
+and [`docs/roadmap-design.md`](docs/roadmap-design.md). Nothing in phases 2–5 was
+run against the live lab.
 
 ---
 
@@ -211,20 +223,53 @@ aidversary/            Control plane (deterministic core)
   executors/           WinRM (real) and simulated
   siem/                SiemConnector interface; Splunk (real) and simulated
   scoring.py           Result rubric
-  store.py             SQLite persistence + coverage view
+  store.py             SQLite persistence + coverage view (+ multi-tenant)
   loop.py              8-step emulation loop
+  coverage.py          Coverage with expiry (phase 2)
+  orchestrator.py      Continuous campaigns, durable state (phase 2)
+  graph.py             Design graph: fact→procedure→fact DAG (phase 2)
+  dashboard.py         Static HTML dashboard v1 (phase 2)
+  supervisor.py        Runner lifetime + heartbeat (phase 3)
+  secrets.py           Ephemeral credentials (phase 3; OpenBao seam)
+  deconflict.py        Deconfliction (phase 4)
+  correlate.py         Alert/run correlation into incidents (phase 4)
+  profiles.py          Adversary profiles (phase 4)
+  report.py            Campaign report assembler (phase 4)
+  agents/              Deterministic detection/analyst/SOC agents; LLM seam
   cli.py               Console
-catalog/procedures/    The 5 phase-1 procedures
-scopes/                Example scope (no credentials)
-tests/                 Core and full-loop (simulated) tests
-docs/                  Architecture, lab setup, validation
+catalog/procedures/    32 procedures (5 phase-1 + phase-2 breadth)
+catalog/profiles/      Adversary profiles (e.g. G0016)
+scopes/                Example + phase scopes (no credentials)
+rust/aidv-relay/       Execution relay in Rust (phase 5)
+tests/                 Core + per-phase suites (106 tests)
+docs/                  Architecture, lab setup, validation, roadmap
 ```
 
-## What comes next (phase plan)
+## Phase status
 
-- **Phase 2:** continuous on Temporal, coverage with expiry, ~30 procedures,
-  dashboard v1, design graph.
-- **Phase 3:** per-agent sandbox harness, max lifetime and heartbeat, ephemeral
-  credentials (OpenBao), per-agent kill switch, analyst and detection agents.
-- **Phase 4:** SOC agent, correlation/deconfliction, adversary profiles, reports.
-- **Phase 5:** commercial mode (Rust executor/relay, second SIEM, multi-tenant).
+Phase 1 is validated against the real lab. Phases 2–5 are built as deterministic
+skeletons, validated in simulation and by the test suite; external-infra pieces
+are seams (interface + local provider).
+
+| Phase | Scope | State |
+|---|---|---|
+| 2 | coverage-with-expiry, ~32 procedures, continuous orchestration, dashboard v1, design graph | ✅ built & tested |
+| 3 | fine-grained kill switch, lifetime/heartbeat supervisor, ephemeral credentials, detection & analyst agents | ✅ built & tested · OpenBao/LLM are seams |
+| 4 | deconfliction, adversary profiles, correlation, SOC agent, campaign reports | ✅ built & tested |
+| 5 | execution relay (Python + **Rust**), second SIEM (Elastic), multi-tenant | ✅ built & tested · live Elastic / hardened relay are seams |
+
+Details and honest limits: [`docs/roadmap-build-log.md`](docs/roadmap-build-log.md).
+
+### Phase 2–5 commands
+
+```bash
+python -m aidversary.cli campaign run --scope <signed> --campaign-id c1 --cycles 3
+python -m aidversary.cli coverage show --exercise <name> --ttl 14
+python -m aidversary.cli report html --exercise <name> -o dashboard.html
+python -m aidversary.cli report campaign --exercise <name> -o campaign.md
+python -m aidversary.cli graph export --format mermaid --scope <signed> -o graph.mmd
+python -m aidversary.cli agent detect   --exercise <name>   # propose rules for gaps
+python -m aidversary.cli agent narrative --exercise <name>  # coverage narrative
+python -m aidversary.cli agent soc       --exercise <name>  # incident triage
+python -m aidversary.cli profile list
+```
