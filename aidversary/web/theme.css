@@ -405,3 +405,39 @@ svg text { fill: var(--text-mute); font-family: var(--font-mono); font-size: 10p
   font-size: 10px; font-weight: 700; cursor: help; vertical-align: middle;
 }
 .help:hover { color: var(--accent); border-color: var(--accent); }
+
+/* ---- wizard technique picker (visual card grid) ------------------- */
+.tsection { margin-bottom: 20px; }
+.tsection-h {
+  display: flex; align-items: center; gap: 10px; margin: 0 0 10px; padding-bottom: 7px;
+  font-size: 11px; letter-spacing: 1.3px; text-transform: uppercase; color: var(--text-dim);
+  border-bottom: 1px solid var(--border);
+}
+.tsection-h .tsel { margin-left: auto; padding: 3px 12px; font-size: 11px; text-transform: lowercase; letter-spacing: .3px; }
+.tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.tpick {
+  position: relative; cursor: pointer; padding: 11px 13px 12px;
+  background: var(--panel); border: 1px solid var(--border);
+  border-left: 3px solid var(--border-2); border-radius: var(--radius-sm);
+  transition: border-color .12s, background .12s, box-shadow .12s;
+}
+.tpick:hover { background: var(--panel-2); border-color: var(--border-2); }
+/* left accent by risk */
+.tpick.risk-r0, .tpick.risk-r1 { border-left-color: var(--ok); }
+.tpick.risk-r2 { border-left-color: var(--warn); }
+.tpick.risk-r3, .tpick.risk-r4 { border-left-color: var(--bad); }
+.tpick-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.tpick-top .mono { font-size: 12.5px; color: var(--text); }
+.tpick-name { font-size: 12.5px; color: var(--text-dim); line-height: 1.35; }
+/* selected state */
+.tpick.sel {
+  background: linear-gradient(180deg, rgba(39,211,255,.10), rgba(39,211,255,.02));
+  border-color: var(--accent); box-shadow: 0 0 0 1px rgba(39,211,255,.35), 0 0 16px rgba(39,211,255,.12);
+}
+.tpick.sel .tpick-top .mono { color: var(--accent); }
+.tpick.sel .tpick-name { color: var(--text); }
+.tpick.sel::after {
+  content: "\2713"; position: absolute; top: 9px; right: 11px;
+  /* the risk badge sits here too, so the check goes bottom-right instead */
+  top: auto; bottom: 9px; right: 12px; color: var(--accent); font-weight: 700; font-size: 12px;
+}

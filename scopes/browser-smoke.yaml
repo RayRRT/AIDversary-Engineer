@@ -1,0 +1,40 @@
+allowed_cidrs:
+- 192.168.1.0/24
+allowed_hosts:
+- evildc1
+- evildev
+allowed_ports:
+- 22
+- 88
+- 389
+- 5985
+- 5986
+- 8089
+allowed_procedures: []
+allowed_techniques:
+- T1005
+- T1021.006
+- T1033
+- T1048
+- T1057
+- T1059.001
+- T1071.001
+- T1087.002
+- T1547.001
+- T1558.003
+approved_at: null
+approved_by: ''
+client: evilcorp
+excluded_hosts: []
+exercise: browser-smoke
+kill_switch_authority:
+- ray
+max_risk: 1
+seeded_facts:
+- credential(evilcorp, jdoe)
+- initial_access(evildev)
+siem_sources:
+- splunk
+signature: ''
+window_end: '2027-12-21T01:19:00+00:00'
+window_start: '2026-12-21T01:19:00+00:00'

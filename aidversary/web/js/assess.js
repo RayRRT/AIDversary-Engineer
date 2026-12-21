@@ -82,9 +82,14 @@ credential(evilcorp, jdoe)</textarea></div>
     <!-- step 2: techniques -->
     <div class="wiz-panel" data-step="2">
       <h3>Techniques in play${wizTip(WIZ_STEPS[2].tip)}</h3>
-      <div class="fld" style="max-width:420px"><label for="wiz-adv">Adversary (optional) ${wizTip("An ATT&CK group (e.g. APT29). Picking one pre-selects its technique set; you can still adjust below.")}</label>
-        <select id="wiz-adv">${advOpts}</select></div>
-      <p class="hint">Tick the techniques this assessment authorizes (= <span class="mono">scope.allowed_techniques</span>).</p>
+      <div class="row" style="align-items:flex-end; justify-content:space-between; gap:14px">
+        <div class="fld" style="max-width:420px; flex:1; margin:0"><label for="wiz-adv">Adversary (optional) ${wizTip("An ATT&CK group (e.g. APT29). Picking one pre-selects its technique set; you can still adjust below.")}</label>
+          <select id="wiz-adv">${advOpts}</select></div>
+        <div class="row" style="gap:10px"><span class="pill" id="wiz-ttp-count">0 selected</span>
+          <button class="btn ghost" data-ttp-clear>Clear</button></div>
+      </div>
+      <p class="hint" style="margin:10px 0 14px">Click a technique to include it (= <span class="mono">scope.allowed_techniques</span>).
+        Border colour = risk: <span class="badge risk-r1">R1</span> safe &rarr; <span class="badge risk-r3">R3</span> sensitive.</p>
       <div id="wiz-ttps" class="empty">loading&hellip;</div>
     </div>
 
@@ -116,10 +121,12 @@ credential(evilcorp, jdoe)</textarea></div>
 
   // one-time wiring
   const body = $("#wiz-body");
-  body.addEventListener("input", (e) => {
-    if (e.target.classList.contains("wiz-ttp-c")) {
-      if (e.target.checked) WIZ.ttps.add(e.target.value); else WIZ.ttps.delete(e.target.value);
-    }
+  body.addEventListener("click", (e) => {
+    const pick = e.target.closest(".tpick");
+    if (pick) { wizToggleTtp(pick.dataset.ttp); return; }
+    const all = e.target.closest("[data-ttp-all]");
+    if (all) { wizToggleTactic(all.dataset.ttpAll); return; }
+    if (e.target.closest("[data-ttp-clear]")) { WIZ.ttps.clear(); wizRenderTtps(); }
   });
   body.addEventListener("change", (e) => {
     if (e.target.id === "wiz-adv") wizApplyAdversary(e.target.value);
@@ -149,17 +156,38 @@ function wizRenderTtps() {
   const host = $("#wiz-ttps");
   const cat = STATE.catalog || [];
   if (!cat.length) { host.innerHTML = `<div class="empty">no catalog</div>`; return; }
-  host.innerHTML = cat.map((g) => `
-    <div class="ttp-lane">
-      <div class="ttp-h">${esc(g.label)}</div>
-      ${g.techniques.map((t) => `
-        <label class="ttp">
-          <input type="checkbox" class="wiz-ttp-c" value="${esc(t.technique_id)}" ${WIZ.ttps.has(t.technique_id) ? "checked" : ""}>
-          <span class="mono">${esc(t.technique_id)}</span>
-          <span class="ttp-name">${esc(t.name)}</span>
-          <span class="badge risk-${esc(t.risk.toLowerCase())}">${esc(t.risk)}</span>
-        </label>`).join("")}
-    </div>`).join("");
+  host.innerHTML = cat.map((g) => {
+    const sel = g.techniques.filter((t) => WIZ.ttps.has(t.technique_id)).length;
+    const allOn = sel === g.techniques.length && sel > 0;
+    const cards = g.techniques.map((t) => {
+      const on = WIZ.ttps.has(t.technique_id);
+      const rk = esc(t.risk.toLowerCase());
+      return `<div class="tpick risk-${rk}${on ? " sel" : ""}" data-ttp="${esc(t.technique_id)}" title="${esc(t.name)}">
+        <div class="tpick-top"><span class="mono">${esc(t.technique_id)}</span>
+          <span class="badge risk-${rk}">${esc(t.risk)}</span></div>
+        <div class="tpick-name">${esc(t.name)}</div></div>`;
+    }).join("");
+    return `<div class="tsection">
+      <div class="tsection-h"><span>${esc(g.label)}</span><span class="badge">${sel}/${g.techniques.length}</span>
+        <button class="btn ghost tsel" data-ttp-all="${esc(g.label)}">${allOn ? "none" : "all"}</button></div>
+      <div class="tgrid">${cards}</div></div>`;
+  }).join("");
+  const n = WIZ.ttps.size;
+  const c = $("#wiz-ttp-count");
+  if (c) c.textContent = `${n} selected`;
+}
+
+function wizToggleTtp(tid) {
+  if (WIZ.ttps.has(tid)) WIZ.ttps.delete(tid); else WIZ.ttps.add(tid);
+  wizRenderTtps();
+}
+
+function wizToggleTactic(label) {
+  const g = (STATE.catalog || []).find((x) => x.label === label);
+  if (!g) return;
+  const allOn = g.techniques.every((t) => WIZ.ttps.has(t.technique_id));
+  g.techniques.forEach((t) => { if (allOn) WIZ.ttps.delete(t.technique_id); else WIZ.ttps.add(t.technique_id); });
+  wizRenderTtps();
 }
 
 function wizApplyAdversary(groupId) {
