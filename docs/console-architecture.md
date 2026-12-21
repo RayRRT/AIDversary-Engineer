@@ -14,11 +14,13 @@ per concern. This document is the map and the rules that keep it modular.
 | `attack.py` | `adversaries` (kill-chain board), `matrix` (ATT&CK heatmap), `technique_detail` (drill-down) |
 | `catalog_view.py` | `profiles`, `scopes`, `catalog_tactics`, `client_names` |
 | `authoring.py` | `write_draft_scope` — writes an **unsigned** draft scope from the Build form |
-| `runner.py` | `run_simulated`, `run_simulated_campaign` (simulated backends, separate sim store) |
+| `runner.py` | `run_simulated`, `run_simulated_campaign`, campaign `schedule_/advance_/reset_`, `preflight_real` (authorize/plan a real run — never fires) |
 | `campaigns.py` | `campaigns` register listing |
 | `activity.py` | `activity` — the hash-chained trace as a who/what/when feed |
 | `report.py` | `report_html` — downloadable dashboard_v2 |
 | `agent_api.py` | propose-only agents (`agent_narrative/detect/soc/nextscope`), `agent_llm`, `llm_state` |
+| `usage.py` | Claude usage ledger (JSONL) + `usage_summary` for the Usage dashboard |
+| `alerting.py` | optional outbound webhook (off by default): `send`, `notify_regressions`, `alerting_state` |
 | `state.py` | `build_state` — the single JSON the SPA fetches |
 | `server.py` | HTTP routing, static files, `serve()`, `make_handler()` |
 | `__init__.py` | public facade: `serve`, `make_handler`, `build_state` |
