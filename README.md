@@ -2,6 +2,11 @@
 
 # AIDversary Engineer
 
+[![CI](https://github.com/RayRRT/AIDversary-Engineer/actions/workflows/ci.yml/badge.svg)](https://github.com/RayRRT/AIDversary-Engineer/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+![Tests](https://img.shields.io/badge/tests-184%20passing-brightgreen)
+![LLM in core](https://img.shields.io/badge/LLM%20in%20core-none-5a2d82)
+
 **Measured, continuous purple teaming.**
 Run a MITRE ATT&CK technique in an authorized lab, ask the SIEM what it saw and
 what it alerted on, score the outcome against a fixed rubric, and leave a
