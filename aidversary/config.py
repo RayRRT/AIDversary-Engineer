@@ -6,6 +6,7 @@ environment take precedence over the file.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -140,6 +141,23 @@ class AlertingConfig:
 
 
 @dataclass(frozen=True)
+class ConsoleAuthConfig:
+    """Operator-console login. Disabled unless a user + password are configured;
+    then every request needs a signed session cookie. The console must not be
+    exposed to a network without this set (it fires no live-lab actions, but it
+    can author drafts, run simulations and trigger propose-agents)."""
+
+    user: str = ""
+    password_sha256: str = ""
+    secret: str = ""           # signs session cookies; falls back to the scope key
+    session_hours: int = 12
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.user and self.password_sha256)
+
+
+@dataclass(frozen=True)
 class Config:
     scope_signing_key: str
     db_path: str
@@ -148,6 +166,7 @@ class Config:
     winrm: WinRMConfig
     llm: LLMConfig = LLMConfig()
     alerting: AlertingConfig = AlertingConfig()
+    console: ConsoleAuthConfig = ConsoleAuthConfig()
 
 
 def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
@@ -201,4 +220,19 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
             fmt=env("AIDVERSARY_ALERT_FORMAT", "slack"),
             timeout=float(env("AIDVERSARY_ALERT_TIMEOUT", "10") or "10"),
         ),
+        console=_console_auth(env),
+    )
+
+
+def _console_auth(env) -> ConsoleAuthConfig:
+    # Accept a plaintext password (hashed here) or a precomputed sha256 hex.
+    pw = env("AIDVERSARY_CONSOLE_PASSWORD", "")
+    pwh = env("AIDVERSARY_CONSOLE_PASSWORD_SHA256", "")
+    if pw and not pwh:
+        pwh = hashlib.sha256(pw.encode("utf-8")).hexdigest()
+    return ConsoleAuthConfig(
+        user=env("AIDVERSARY_CONSOLE_USER", ""),
+        password_sha256=pwh.lower(),
+        secret=env("AIDVERSARY_CONSOLE_SECRET", "") or env("AIDVERSARY_SCOPE_SIGNING_KEY", ""),
+        session_hours=int(env("AIDVERSARY_CONSOLE_SESSION_HOURS", "12")),
     )

@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from ..config import Config
-from . import attack, authoring, history_views, report, runner, settings
+from . import attack, auth, authoring, history_views, report, runner, settings
 from .agent_api import AGENTS, agent_llm
 from .state import build_state
 
@@ -49,11 +49,45 @@ def make_handler(config: Config):
             ctype = settings.CONTENT_TYPES.get(target.suffix, "text/plain; charset=utf-8")
             self._send(200, ctype, target.read_bytes())
 
+        # -- auth ---------------------------------------------------------
+        def _current_user(self):
+            return auth.user_from_cookie(config, self.headers.get("Cookie"))
+
+        def _serve_login(self) -> None:
+            self._send(200, "text/html; charset=utf-8", auth.login_page())
+
+        def _gate(self, path: str) -> bool:
+            """Return True if the request may proceed. Handles login/logout and
+            blocks everything else until authenticated (when auth is enabled)."""
+            if not auth.enabled(config):
+                return True
+            if self._current_user():
+                return True
+            if path.startswith("/api/"):
+                self._json(401, {"error": "authentication required"})
+            else:
+                self._serve_login()   # unauthenticated HTML -> the login page
+            return False
+
         # -- GET ----------------------------------------------------------
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
             q = parse_qs(parsed.query)
             source = q.get("source", ["production"])[0]
+
+            if parsed.path == "/login":
+                self._serve_login()
+                return
+            if parsed.path == "/logout":
+                # clear the cookie; back to login (or to the app if auth is off)
+                hdrs = {"Set-Cookie": "aidv_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0"}
+                if auth.enabled(config):
+                    self._send(200, "text/html; charset=utf-8", auth.login_page(), hdrs)
+                else:
+                    self._send(302, "text/plain; charset=utf-8", b"", {**hdrs, "Location": "/"})
+                return
+            if not self._gate(parsed.path):
+                return
 
             if parsed.path == "/api/state":
                 db = settings.sim_db_path(config) if source == "simulation" else None
@@ -85,6 +119,11 @@ def make_handler(config: Config):
 
         # -- POST ---------------------------------------------------------
         def do_POST(self) -> None:
+            if self.path == "/login":
+                self._do_login()
+                return
+            if not self._gate(self.path):
+                return
             if self.path == "/api/engagement":
                 self._guard(lambda: self._json(200, authoring.write_draft_scope(self._read_body())),
                             client_error=True)
@@ -117,6 +156,24 @@ def make_handler(config: Config):
                 self._run_agent(self.path[len("/api/agent/"):])
                 return
             self._json(404, {"error": "unknown endpoint"})
+
+        def _do_login(self) -> None:
+            if not auth.enabled(config):
+                self._json(404, {"error": "auth is not enabled"})
+                return
+            try:
+                body = self._read_body()
+            except Exception:
+                self._json(400, {"error": "bad request"})
+                return
+            user = str(body.get("user", ""))
+            password = str(body.get("password", ""))
+            if auth.credentials_ok(config, user, password):
+                token = auth.make_token(config, user)
+                self._send(200, "application/json; charset=utf-8", b'{"ok":true}',
+                           {"Set-Cookie": f"aidv_session={token}; HttpOnly; SameSite=Strict; Path=/"})
+            else:
+                self._json(401, {"error": "invalid credentials"})
 
         def _campaign_control(self) -> dict:
             """Schedule / resume (advance) / reset a simulated campaign.
@@ -214,6 +271,12 @@ def serve(config: Config, host: str = "0.0.0.0", port: int = 8008) -> None:
     print(f"AIDversary operator console on http://{shown}:{port}/", flush=True)
     if host in ("0.0.0.0", ""):
         print(f"  (reachable on the LAN at http://<this-host-ip>:{port}/)", flush=True)
+    if auth.enabled(config):
+        print(f"  auth: ON (user '{config.console.user}', {config.console.session_hours}h sessions)", flush=True)
+    else:
+        print("  auth: OFF — anyone who can reach this port can use the console.", flush=True)
+        if host in ("0.0.0.0", ""):
+            print("        Set AIDVERSARY_CONSOLE_USER + AIDVERSARY_CONSOLE_PASSWORD, or bind --host 127.0.0.1.", flush=True)
     print("  Ctrl+C to stop.", flush=True)
     try:
         httpd.serve_forever()

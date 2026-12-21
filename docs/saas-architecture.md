@@ -91,8 +91,10 @@ unsigned-rejection, version check).
 - **S1 — result sync (DONE).** Signed bundle export/import + CLI, tested. This is
   the push half of Model B with no network coupling.
 - **S2 — cloud ingest API + auth.** HTTPS ingest endpoint the runner posts bundles
-  to (per-runner token/mTLS); **console authentication + tenant isolation + RBAC**
-  (the current console has none — this is the top gap before any real client).
+  to (per-runner token/mTLS). **Console authentication — DONE** (session-cookie
+  login, `console/auth.py`; set `AIDVERSARY_CONSOLE_USER` + `AIDVERSARY_CONSOLE_PASSWORD`
+  to enable; off by default for local dev, with a startup warning). Still to do:
+  **tenant isolation + RBAC** and the ingest endpoint.
 - **S3 — scope/campaign pull.** The runner fetches its signed scope and campaign
   schedule from the cloud (completes the pull half).
 - **S4 — packaged runner + hardening.** Containerized runner (or the Rust relay),
@@ -100,7 +102,8 @@ unsigned-rejection, version check).
 
 ## Security gaps to close before a real client (tracked)
 
-1. 🔴 Console has **no authentication** — must be behind auth + TLS, tenant-isolated.
+1. 🟡 Console authentication **done** (session login); still needs **TLS** in front
+   and **tenant isolation + RBAC** for true multi-tenant.
 2. 🔴 No cloud ingest/pull API yet (only the offline bundle seam).
 3. 🟡 SIEM coverage: Splunk + Elastic exist; other SIEMs need a connector.
 4. 🟡 Runner packaging (container / Rust relay) and formal secret management.

@@ -30,6 +30,7 @@ document.addEventListener("click", (e) => {
 
 $("#adv-select").addEventListener("change", (e) => { CURRENT_ADV = e.target.value; renderAdversaryBoard(); });
 $("#refresh").onclick = () => { load(); toast("refreshed"); };
+$("#logout-btn").onclick = () => { location.href = "/logout"; };
 
 // auto-refresh (live mode)
 function setLive(on) {
