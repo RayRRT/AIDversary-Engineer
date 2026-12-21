@@ -191,6 +191,20 @@
     </main>
   </div>
   <div class="toast" id="toast"></div>
-  <script src="/app.js"></script>
+
+  <!-- Classic (non-module) scripts sharing one global scope. Order matters:
+       base.js defines shared state + helpers; each view script adds its render
+       functions; boot.js (last) wires events and fires the initial load(). -->
+  <script src="/js/base.js"></script>
+  <script src="/js/overview.js"></script>
+  <script src="/js/adversary.js"></script>
+  <script src="/js/matrix.js"></script>
+  <script src="/js/build.js"></script>
+  <script src="/js/agents.js"></script>
+  <script src="/js/campaigns.js"></script>
+  <script src="/js/activity.js"></script>
+  <script src="/js/control.js"></script>
+  <script src="/js/trace.js"></script>
+  <script src="/js/boot.js"></script>
 </body>
 </html>

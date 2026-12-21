@@ -52,6 +52,40 @@ have no console-internal dependencies beyond each other/core.
 6. **HTTP stays thin.** `server.py` parses/routes/guards and delegates; business
    logic lives in the view modules, which are unit-testable without HTTP.
 
+## Front-end (`aidversary/web/`)
+
+The SPA was a single `app.js`. It was split the same way the backend was: one
+script per view, loaded in order by `index.html`. These are **classic scripts
+(not ES modules)** sharing one global scope, so load order is the contract.
+
+| File | Responsibility |
+|------|----------------|
+| `js/base.js` | shared state (`STATE`, `SOURCE`, …), helpers (`$`, `esc`, `kpi`, `fmtTtd`, `resultChip`, `attackUrl`, `prettyExercise`), `load`/`render`, sidebar, `switchView`. **Loaded first.** |
+| `js/overview.js` | Overview tab: KPIs, exercise cards, gap burndown SVG |
+| `js/adversary.js` | Adversary kill-chain board (lanes = tactics, cards = techniques) |
+| `js/matrix.js` | ATT&CK heatmap + per-technique drill-down |
+| `js/build.js` | Build tab: author an unsigned draft scope + simulated run |
+| `js/agents.js` | propose-only agents + model picker |
+| `js/campaigns.js` | campaigns table + simulated-campaign launcher |
+| `js/activity.js` | audit-trace feed + filters |
+| `js/control.js` | lab readiness, profiles, scopes, ready-to-run CLI commands |
+| `js/trace.js` | raw hash-chained trace |
+| `js/boot.js` | event wiring + the initial `load()`. **Loaded last.** |
+
+Rules that keep it split:
+
+1. **`base.js` first, `boot.js` last.** Every view script in between only
+   *declares* functions; the only top-level execution is in `boot.js`.
+2. **`render()` (in `base.js`) calls one `render<View>()` per tab.** A new tab =
+   a new `js/<view>.js` + a call in `render()` + a `<script>` tag before
+   `boot.js` in `index.html`.
+3. **Shared state/helpers live in `base.js` only** — no top-level `const`/`let`
+   redeclared in another file (they share one global lexical scope and would
+   throw). Cross-view helpers (`kpi`, `attackUrl`, `prettyExercise`) go in
+   `base.js`, not a view.
+4. **Verify after editing:** `node --check` each file, and `node --check` the
+   files concatenated in load order (same global scope the browser builds).
+
 ## Testing
 
 `tests/test_console.py` imports the modules directly (not through HTTP) and
