@@ -68,6 +68,24 @@ def test_token_tampered_or_wrong_secret():
     assert auth.verify_token(other, tok) is None          # different signing secret
 
 
+def test_runner_token_to_tenant():
+    cfg = dataclasses.replace(
+        _cfg(), console=dataclasses.replace(
+            _cfg().console, runner_tokens=(("tok-A", "client-A"), ("tok-B", "client-B"))))
+    assert auth.runner_tenant(cfg, "Bearer tok-A") == "client-A"
+    assert auth.runner_tenant(cfg, "tok-B") == "client-B"           # bare token too
+    assert auth.runner_tenant(cfg, "Bearer nope") is None
+    assert auth.runner_tenant(cfg, None) is None
+
+
+def test_load_config_parses_runner_tokens(monkeypatch, tmp_path):
+    monkeypatch.setenv("AIDVERSARY_RUNNER_TOKENS", "t1:tenantA, t2:tenantB")
+    cfg = load_config(str(tmp_path / "nope.env"))
+    assert cfg.console.tenant_for_token("t1") == "tenantA"
+    assert cfg.console.tenant_for_token("t2") == "tenantB"
+    assert cfg.console.tenant_for_token("x") is None
+
+
 def test_load_config_hashes_plaintext_password(monkeypatch, tmp_path):
     monkeypatch.setenv("AIDVERSARY_CONSOLE_USER", "op")
     monkeypatch.setenv("AIDVERSARY_CONSOLE_PASSWORD", "hunter2")

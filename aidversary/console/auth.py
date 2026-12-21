@@ -61,6 +61,13 @@ def verify_token(config: Config, token: str, now: float | None = None) -> str | 
         return None
 
 
+def runner_tenant(config: Config, authorization_header: str | None) -> str | None:
+    """Tenant for a runner's bearer token (from the Authorization header), or None."""
+    hdr = (authorization_header or "").strip()
+    token = hdr[7:].strip() if hdr.lower().startswith("bearer ") else hdr
+    return config.console.tenant_for_token(token)
+
+
 def user_from_cookie(config: Config, cookie_header: str | None) -> str | None:
     for part in (cookie_header or "").split(";"):
         key, _, value = part.strip().partition("=")

@@ -7,6 +7,7 @@ environment take precedence over the file.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -151,10 +152,22 @@ class ConsoleAuthConfig:
     password_sha256: str = ""
     secret: str = ""           # signs session cookies; falls back to the scope key
     session_hours: int = 12
+    # Per-runner bearer tokens for the cloud ingest/pull API, each mapped to the
+    # tenant the cloud will tag that runner's data with. ((token, tenant), ...).
+    # The cloud decides the tenant from the token — never from the runner's claim.
+    runner_tokens: tuple = ()
 
     @property
     def enabled(self) -> bool:
         return bool(self.user and self.password_sha256)
+
+    def tenant_for_token(self, token: str) -> str | None:
+        if not token:
+            return None
+        for tok, tenant in self.runner_tokens:
+            if hmac.compare_digest(tok, token):
+                return tenant
+        return None
 
 
 @dataclass(frozen=True)
@@ -235,4 +248,19 @@ def _console_auth(env) -> ConsoleAuthConfig:
         password_sha256=pwh.lower(),
         secret=env("AIDVERSARY_CONSOLE_SECRET", "") or env("AIDVERSARY_SCOPE_SIGNING_KEY", ""),
         session_hours=int(env("AIDVERSARY_CONSOLE_SESSION_HOURS", "12")),
+        runner_tokens=_parse_runner_tokens(env("AIDVERSARY_RUNNER_TOKENS", "")),
     )
+
+
+def _parse_runner_tokens(raw: str) -> tuple:
+    """Parse 'token1:tenantA,token2:tenantB' into ((token, tenant), ...)."""
+    out = []
+    for item in (raw or "").split(","):
+        item = item.strip()
+        if not item or ":" not in item:
+            continue
+        tok, _, tenant = item.partition(":")
+        tok, tenant = tok.strip(), tenant.strip()
+        if tok and tenant:
+            out.append((tok, tenant))
+    return tuple(out)

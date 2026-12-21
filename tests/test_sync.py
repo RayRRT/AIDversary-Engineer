@@ -114,6 +114,20 @@ def test_unsigned_rejected_when_key_required(tmp_path):
         sync.import_bundle(dst, bundle, key="k")
 
 
+def test_import_stamps_tenant(tmp_path):
+    src = str(tmp_path / "runner.sqlite")
+    dst = str(tmp_path / "cloud.sqlite")
+    _seed(src)
+    bundle = sync.export_bundle(src, "e1", key="k")
+    sync.import_bundle(dst, bundle, key="k", tenant="client-A")
+    c = sqlite3.connect(dst)
+    try:
+        rows = c.execute("SELECT tenant FROM runs WHERE run_id='r1'").fetchall()
+        assert rows and rows[0][0] == "client-A"
+    finally:
+        c.close()
+
+
 def test_unsupported_version(tmp_path):
     src = str(tmp_path / "runner.sqlite")
     dst = str(tmp_path / "cloud.sqlite")

@@ -91,10 +91,11 @@ def verify_bundle(bundle: dict, key: str) -> bool:
 
 
 def import_bundle(db_path: str, bundle: dict, *, key: str = "",
-                  require_signature: bool = False) -> dict:
+                  require_signature: bool = False, tenant: str | None = None) -> dict:
     """Apply a bundle into the central store, idempotently. When ``key`` is set (or
     ``require_signature``), the signature must verify first — the cloud only ingests
-    from authorized runners."""
+    from authorized runners. When ``tenant`` is given, every imported run is stamped
+    with it (the cloud assigns the tenant from the runner's token, not the bundle)."""
     if bundle.get("bundle_version") != BUNDLE_VERSION:
         raise SyncError(f"unsupported bundle_version: {bundle.get('bundle_version')!r}")
     if key or require_signature:
@@ -102,6 +103,9 @@ def import_bundle(db_path: str, bundle: dict, *, key: str = "",
             raise SyncSignatureError("bundle signature is missing or invalid")
 
     rows = bundle.get("rows", {})
+    if tenant is not None:
+        for r in rows.get("runs", []):
+            r["tenant"] = tenant
     Store(db_path).close()  # ensure the schema/migrations exist in the target
     conn = sqlite3.connect(db_path)
     counts: dict[str, int] = {}

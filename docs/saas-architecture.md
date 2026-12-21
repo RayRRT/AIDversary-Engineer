@@ -73,38 +73,50 @@ Why B:
   **idempotently** (PK upserts; detection_hits de-duped per run). Unsigned or
   tampered bundles are refused.
 
-CLI loopback (runner → cloud), no network, secrets stay put:
+**Network sync (runner ↔ cloud over HTTP), per-runner token → tenant:**
 
 ```
-# runner (inside client): export an exercise's results, signed with the shared key
-aidversary sync export --exercise q1-baseline --runner-id client-A --out bundle.json
+# runner (inside client): export + POST an exercise to the cloud ingest API
+aidversary sync push --exercise q1-baseline --runner-id client-A \
+    --url https://cloud.example --token <per-runner-token>
 
-# cloud: ingest it into the central store (refuses unsigned/tampered)
-aidversary sync import bundle.json
+# runner: fetch an assigned signed scope from the cloud
+aidversary sync pull --name q1.signed.yaml --url https://cloud.example --token <token>
 ```
 
-Covered by `tests/test_sync.py` (round-trip, idempotency, tamper-rejection,
-unsigned-rejection, version check).
+Cloud endpoints (on the console server): `POST /api/runner/ingest` (verifies the
+runner **bearer token** → tenant, verifies the **bundle signature**, imports and
+**stamps the tenant** — never trusting the bundle's own claim) and
+`GET /api/runner/scope?name=` (serves an assigned signed scope). These use
+runner-token auth, independent of the console session login. The offline file
+pair (`sync export` / `sync import`) still exists for air-gapped transfer.
+
+Covered by `tests/test_sync.py` (round-trip, idempotency, tamper/unsigned
+rejection, version check, **tenant stamping**) and `tests/test_console_auth.py`
+(**runner-token → tenant** parsing); network push/pull verified end to end by
+loopback (valid token ingests + stamps tenant; bad token → 401).
 
 ## Phased plan
 
 - **S1 — result sync (DONE).** Signed bundle export/import + CLI, tested. This is
   the push half of Model B with no network coupling.
-- **S2 — cloud ingest API + auth.** HTTPS ingest endpoint the runner posts bundles
-  to (per-runner token/mTLS). **Console authentication — DONE** (session-cookie
-  login, `console/auth.py`; set `AIDVERSARY_CONSOLE_USER` + `AIDVERSARY_CONSOLE_PASSWORD`
-  to enable; off by default for local dev, with a startup warning). Still to do:
-  **tenant isolation + RBAC** and the ingest endpoint.
-- **S3 — scope/campaign pull.** The runner fetches its signed scope and campaign
-  schedule from the cloud (completes the pull half).
-- **S4 — packaged runner + hardening.** Containerized runner (or the Rust relay),
-  secret management, observability, PostgreSQL central store, backups.
+- **S2 — cloud ingest API + auth — DONE.** `POST /api/runner/ingest` (per-runner
+  bearer token → tenant; bundle signature verified; tenant stamped on import).
+  Console session auth also done (`console/auth.py`). TLS belongs in front (a
+  reverse proxy); `--insecure-tls` on the runner is for dev only.
+- **S3 — scope pull — DONE.** `GET /api/runner/scope?name=` + `aidversary sync
+  pull`. (Campaign-schedule pull: still to do.)
+- **S4 — multi-tenant + packaged runner + hardening (next).** Enforce **tenant
+  isolation + RBAC** in the console UI/queries (data is already tenant-tagged on
+  ingest, but the UI does not yet filter by tenant); containerized runner (or the
+  Rust relay); secret management; PostgreSQL central store; TLS; backups.
 
 ## Security gaps to close before a real client (tracked)
 
-1. 🟡 Console authentication **done** (session login); still needs **TLS** in front
-   and **tenant isolation + RBAC** for true multi-tenant.
-2. 🔴 No cloud ingest/pull API yet (only the offline bundle seam).
+1. 🟡 Console authentication **done** (session login) + runner-token API; still
+   needs **TLS** in front and **tenant isolation + RBAC** in the UI/queries
+   (ingest tags tenant, but the console does not yet filter views by tenant).
+2. 🟢 Cloud ingest + scope-pull API **done** (per-runner token, signed bundles).
 3. 🟡 SIEM coverage: Splunk + Elastic exist; other SIEMs need a connector.
 4. 🟡 Runner packaging (container / Rust relay) and formal secret management.
 5. 🟡 LLM agents send findings to Anthropic — **off by default**; per-tenant opt-in

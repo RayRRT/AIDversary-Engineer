@@ -427,6 +427,49 @@ def cmd_sync_import(args) -> int:
     return 0
 
 
+def cmd_sync_push(args) -> int:
+    """Runner side (network): export an exercise and POST it to the cloud ingest API."""
+    import requests
+    from . import sync
+    config = load_config(args.env)
+    bundle = sync.export_bundle(config.db_path, args.exercise,
+                                runner_id=args.runner_id or "", key=config.scope_signing_key)
+    url = args.url.rstrip("/") + "/api/runner/ingest"
+    try:
+        r = requests.post(url, json=bundle,
+                          headers={"Authorization": f"Bearer {args.token}"},
+                          timeout=args.timeout, verify=not args.insecure_tls)
+    except requests.RequestException as exc:
+        print(f"push failed: {exc}")
+        return 1
+    if r.status_code != 200:
+        print(f"push rejected (HTTP {r.status_code}): {r.text[:300]}")
+        return 1
+    print(f"pushed {args.exercise!r}: {r.json().get('imported')} (tenant {r.json().get('tenant')})")
+    return 0
+
+
+def cmd_sync_pull(args) -> int:
+    """Runner side (network): fetch an assigned signed scope from the cloud."""
+    import requests
+    config = load_config(args.env)
+    url = args.url.rstrip("/") + "/api/runner/scope"
+    try:
+        r = requests.get(url, params={"name": args.name},
+                         headers={"Authorization": f"Bearer {args.token}"},
+                         timeout=args.timeout, verify=not args.insecure_tls)
+    except requests.RequestException as exc:
+        print(f"pull failed: {exc}")
+        return 1
+    if r.status_code != 200:
+        print(f"pull rejected (HTTP {r.status_code}): {r.text[:300]}")
+        return 1
+    out = args.out or args.name
+    Path(out).write_text(r.text, encoding="utf-8")
+    print(f"pulled scope {args.name!r} -> {out}")
+    return 0
+
+
 def cmd_profile_list(args) -> int:
     from .profiles import load_profiles
     profiles = load_profiles(args.dir)
@@ -829,11 +872,27 @@ def build_parser() -> argparse.ArgumentParser:
     sy_exp.add_argument("--out", help="output JSON file (default: stdout)")
     sy_exp.add_argument("--runner-id", help="identity of this runner/client")
     sy_exp.set_defaults(func=cmd_sync_export)
-    sy_imp = sysub.add_parser("import", help="cloud: import a runner's signed bundle")
+    sy_imp = sysub.add_parser("import", help="cloud: import a runner's signed bundle (offline file)")
     sy_imp.add_argument("file", help="bundle JSON file to import")
     sy_imp.add_argument("--insecure", action="store_true",
                         help="allow importing an unsigned bundle (NOT for production)")
     sy_imp.set_defaults(func=cmd_sync_import)
+    sy_push = sysub.add_parser("push", help="runner: export + POST an exercise to the cloud")
+    sy_push.add_argument("--exercise", required=True)
+    sy_push.add_argument("--url", required=True, help="cloud base URL, e.g. https://cloud.example")
+    sy_push.add_argument("--token", required=True, help="per-runner bearer token")
+    sy_push.add_argument("--runner-id", help="identity of this runner/client")
+    sy_push.add_argument("--timeout", type=float, default=30.0)
+    sy_push.add_argument("--insecure-tls", action="store_true", help="skip TLS verification (NOT for production)")
+    sy_push.set_defaults(func=cmd_sync_push)
+    sy_pull = sysub.add_parser("pull", help="runner: fetch an assigned signed scope from the cloud")
+    sy_pull.add_argument("--name", required=True, help="scope file name (e.g. phase1_full.signed.yaml)")
+    sy_pull.add_argument("--url", required=True)
+    sy_pull.add_argument("--token", required=True)
+    sy_pull.add_argument("--out", help="output file (default: the scope name)")
+    sy_pull.add_argument("--timeout", type=float, default=30.0)
+    sy_pull.add_argument("--insecure-tls", action="store_true")
+    sy_pull.set_defaults(func=cmd_sync_pull)
     return p
 
 

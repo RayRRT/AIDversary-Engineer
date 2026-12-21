@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from ..config import Config
@@ -59,6 +60,8 @@ def make_handler(config: Config):
         def _gate(self, path: str) -> bool:
             """Return True if the request may proceed. Handles login/logout and
             blocks everything else until authenticated (when auth is enabled)."""
+            if path.startswith("/api/runner/"):
+                return True   # runner endpoints authenticate with a bearer token themselves
             if not auth.enabled(config):
                 return True
             if self._current_user():
@@ -100,6 +103,9 @@ def make_handler(config: Config):
                     return
                 db = settings.resolve_db(config, source)
                 self._guard(lambda: self._json(200, attack.technique_detail(db, tid)))
+                return
+            if parsed.path == "/api/runner/scope":
+                self._runner_scope(q)
                 return
             if parsed.path == "/api/report":
                 db = settings.resolve_db(config, source)
@@ -155,7 +161,53 @@ def make_handler(config: Config):
             if self.path.startswith("/api/agent/"):
                 self._run_agent(self.path[len("/api/agent/"):])
                 return
+            if self.path == "/api/runner/ingest":
+                self._runner_ingest()
+                return
             self._json(404, {"error": "unknown endpoint"})
+
+        # -- runner (control-plane) API: bearer-token auth, tenant from token ----
+        def _runner_tenant(self):
+            return auth.runner_tenant(config, self.headers.get("Authorization"))
+
+        def _runner_ingest(self) -> None:
+            """Cloud ingest: a runner POSTs a signed results bundle. The tenant is
+            taken from the runner's token (never from the bundle)."""
+            tenant = self._runner_tenant()
+            if tenant is None:
+                self._json(401, {"error": "invalid or missing runner token"})
+                return
+            from .. import sync
+            try:
+                bundle = self._read_body()
+                res = sync.import_bundle(config.db_path, bundle,
+                                         key=config.scope_signing_key,
+                                         require_signature=True, tenant=tenant)
+                res["tenant"] = tenant
+                self._json(200, res)
+            except sync.SyncSignatureError as exc:
+                self._json(403, {"error": str(exc)})
+            except sync.SyncError as exc:
+                self._json(400, {"error": str(exc)})
+            except Exception as exc:
+                self._json(400, {"error": str(exc)})
+
+        def _runner_scope(self, q: dict) -> None:
+            """Cloud scope pull: a runner fetches an assigned signed scope by name."""
+            tenant = self._runner_tenant()
+            if tenant is None:
+                self._json(401, {"error": "invalid or missing runner token"})
+                return
+            name = (q.get("name", [""])[0] or "").strip()
+            if not name:
+                self._json(400, {"error": "name is required"})
+                return
+            base = Path(settings.SCOPES_DIR).resolve()
+            target = (base / Path(name).name).resolve()
+            if base not in target.parents or not target.is_file():
+                self._json(404, {"error": "unknown scope"})
+                return
+            self._send(200, "application/x-yaml; charset=utf-8", target.read_bytes())
 
         def _do_login(self) -> None:
             if not auth.enabled(config):
