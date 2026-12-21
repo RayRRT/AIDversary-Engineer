@@ -121,6 +121,18 @@ class Technique:
 
 
 @dataclass(frozen=True)
+class Condition:
+    """A conditional gate on an earlier technique's detection outcome.
+
+    ``kind`` is 'alerted' (run only if that technique WAS detected: alerted or
+    blocked) or 'not_alerted' (run only once it was measured and NOT detected).
+    Lets an authored plan branch on coverage — deterministically, no LLM."""
+
+    kind: str          # "alerted" | "not_alerted"
+    technique_id: str
+
+
+@dataclass(frozen=True)
 class Procedure:
     """A catalog procedure.
 
@@ -145,6 +157,8 @@ class Procedure:
     # State model: which facts it needs and which it produces.
     requires: tuple[Fact, ...] = ()
     provides: tuple[Fact, ...] = ()
+    # Optional conditional gates on earlier techniques' detection outcomes.
+    conditions: tuple[Condition, ...] = ()
     parameters: dict[str, str] = field(default_factory=dict)
     telemetry: tuple[TelemetryExpectation, ...] = ()
     expected_detections: tuple[ExpectedDetection, ...] = ()

@@ -18,6 +18,7 @@ import yaml
 
 from ..canonical import hash_object
 from ..models import (
+    Condition,
     ExpectedDetection,
     Fact,
     Procedure,
@@ -41,6 +42,30 @@ def procedure_hash(data: dict[str, Any]) -> str:
 
 def _facts(items: Any) -> tuple[Fact, ...]:
     return tuple(Fact.parse(str(x)) for x in (items or []))
+
+
+_CONDITION_KINDS = {"alerted", "not_alerted"}
+
+
+def _conditions(items: Any) -> tuple[Condition, ...]:
+    """Parse conditional gates. Each item is a one-key mapping
+    ``{alerted: T####}`` or ``{not_alerted: T####}`` (or the explicit
+    ``{kind: ..., technique_id: ...}``)."""
+    out = []
+    for item in items or []:
+        if not isinstance(item, dict):
+            raise CatalogError(f"condition must be a mapping, got {item!r}")
+        if "kind" in item and "technique_id" in item:
+            kind, tid = str(item["kind"]), str(item["technique_id"])
+        else:
+            keys = [k for k in item if k in _CONDITION_KINDS]
+            if len(keys) != 1:
+                raise CatalogError(f"condition must have exactly one of {sorted(_CONDITION_KINDS)}: {item!r}")
+            kind, tid = keys[0], str(item[keys[0]])
+        if kind not in _CONDITION_KINDS:
+            raise CatalogError(f"unknown condition kind {kind!r} (use {sorted(_CONDITION_KINDS)})")
+        out.append(Condition(kind=kind, technique_id=tid))
+    return tuple(out)
 
 
 def _telemetry(items: Any) -> tuple[TelemetryExpectation, ...]:
@@ -96,6 +121,7 @@ def load_procedure(data: dict[str, Any]) -> tuple[Procedure, str]:
         risk=risk,
         requires=_facts(data.get("requires")),
         provides=_facts(data.get("provides")),
+        conditions=_conditions(data.get("conditions")),
         parameters=dict(data.get("parameters", {})),
         telemetry=_telemetry(data.get("telemetry")),
         expected_detections=_detections(data.get("expected_detections")),

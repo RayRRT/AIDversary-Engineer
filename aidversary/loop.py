@@ -263,6 +263,9 @@ class EmulationLoop:
         run.status = "scored"
         self.store.save_run(run)
 
+        # Feed the detection outcome back into the state for conditional plans.
+        state.record_outcome(proc.technique_id, scoring.result.value in ("alerted", "blocked"))
+
         # Step 8: Decide (update the state with deterministic evidence).
         new_facts: list = []
         if not exec_result.failed and not exec_result.blocked:

@@ -24,6 +24,8 @@ class PlannerState:
     facts: set[Fact] = field(default_factory=set)
     executed: set[str] = field(default_factory=set)   # refs of procedures already run successfully
     failed: dict[str, int] = field(default_factory=dict)  # ref -> number of failures
+    # technique_id -> covered? (alerted/blocked). Feeds conditional plans.
+    outcomes: dict[str, bool] = field(default_factory=dict)
 
     @classmethod
     def from_scope(cls, scope: Scope) -> "PlannerState":
@@ -47,6 +49,24 @@ class PlannerState:
     def record_failure(self, proc: Procedure) -> None:
         # The state does not change; only counted so we do not retry endlessly.
         self.failed[proc.ref] = self.failed.get(proc.ref, 0) + 1
+
+    def record_outcome(self, technique_id: str, covered: bool) -> None:
+        """Remember whether a technique was detected (alerted/blocked). Used by
+        conditional plans to branch on coverage."""
+        self.outcomes[technique_id] = bool(covered)
+
+    def conditions_met(self, proc: Procedure) -> bool:
+        """True if every conditional gate holds. A gate on a technique that has
+        not been measured yet does NOT hold (the branch waits for its dependency)."""
+        for c in proc.conditions:
+            measured = self.outcomes.get(c.technique_id)
+            if measured is None:
+                return False
+            if c.kind == "alerted" and not measured:
+                return False
+            if c.kind == "not_alerted" and measured:
+                return False
+        return True
 
 
 def _priority(proc: Procedure, state: PlannerState) -> tuple:
@@ -105,6 +125,8 @@ class Planner:
             if not self.scope.allows_risk(proc.risk):
                 continue
             if not state.satisfies(proc):
+                continue
+            if not state.conditions_met(proc):   # conditional plan: gate on detection outcomes
                 continue
             options.append(proc)
         return sorted(options, key=lambda p: _priority(p, state))

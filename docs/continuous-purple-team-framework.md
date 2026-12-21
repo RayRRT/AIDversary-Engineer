@@ -43,8 +43,13 @@ improvising attacker.
 - ✅ Simulated backends (no lab) and real backends (WinRM + Splunk).
 - ✅ **Fixed this session:** a preflight-denied step no longer spins to
   `max_steps`; it is recorded as a failure so the planner moves on.
-- ⬜ Conditional / stateful plans ("run Lateral only if Discovery was not
-  alerted") — authored branches, still deterministic.
+- ✅ **Conditional / stateful plans (new):** a procedure can gate on an earlier
+  technique's detection outcome — `conditions: [{not_alerted: T1087.002}]` or
+  `{alerted: T1018}` in the catalog YAML. The loop feeds each result back into the
+  planner state (`record_outcome`), and a gated step is offered only once its
+  dependency is measured and the branch holds. Authored, deterministic, additive
+  (procedures without conditions are unchanged). "Run Lateral only if Discovery
+  was not alerted" is now expressible.
 
 ### 3. Measurement & scoring
 - ✅ Rubric (blocked/alerted/detected/logged/not_logged/…); TTD; honest scoring.
