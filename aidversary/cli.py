@@ -391,6 +391,42 @@ def cmd_console_serve(args) -> int:
     return 0
 
 
+def cmd_sync_export(args) -> int:
+    """Runner side: export an exercise's measurements as a signed bundle (SaaS Model B)."""
+    import json
+    from . import sync
+    config = load_config(args.env)
+    bundle = sync.export_bundle(config.db_path, args.exercise,
+                                runner_id=args.runner_id or "",
+                                key=config.scope_signing_key)
+    data = json.dumps(bundle, indent=2)
+    if args.out:
+        Path(args.out).write_text(data, encoding="utf-8")
+        print(f"exported {bundle['counts']} for {args.exercise!r} -> {args.out}"
+              f"{' (signed)' if 'signature' in bundle else ' (UNSIGNED: no signing key set)'}")
+    else:
+        print(data)
+    return 0
+
+
+def cmd_sync_import(args) -> int:
+    """Cloud side: import a runner's signed bundle into the central store (SaaS Model B)."""
+    import json
+    from . import sync
+    config = load_config(args.env)
+    bundle = json.loads(Path(args.file).read_text(encoding="utf-8"))
+    try:
+        res = sync.import_bundle(config.db_path, bundle,
+                                 key=config.scope_signing_key,
+                                 require_signature=not args.insecure)
+    except sync.SyncError as exc:
+        print(f"import refused: {exc}")
+        return 1
+    print(f"imported {res['imported']} for {res['exercise']!r}"
+          f"{(' from runner ' + res['runner_id']) if res.get('runner_id') else ''}")
+    return 0
+
+
 def cmd_profile_list(args) -> int:
     from .profiles import load_profiles
     profiles = load_profiles(args.dir)
@@ -783,6 +819,21 @@ def build_parser() -> argparse.ArgumentParser:
                          help="bind address (0.0.0.0 = reachable on the LAN)")
     c_serve.add_argument("--port", type=int, default=8008)
     c_serve.set_defaults(func=cmd_console_serve)
+
+    # Runner<->cloud sync (SaaS Model B): runner exports a signed results bundle,
+    # cloud imports it into the central store. See docs/saas-architecture.md.
+    sy = sub.add_parser("sync", help="runner<->cloud result sync (SaaS)")
+    sysub = sy.add_subparsers(dest="sync_command", required=True)
+    sy_exp = sysub.add_parser("export", help="runner: export an exercise as a signed bundle")
+    sy_exp.add_argument("--exercise", required=True, help="exercise to export")
+    sy_exp.add_argument("--out", help="output JSON file (default: stdout)")
+    sy_exp.add_argument("--runner-id", help="identity of this runner/client")
+    sy_exp.set_defaults(func=cmd_sync_export)
+    sy_imp = sysub.add_parser("import", help="cloud: import a runner's signed bundle")
+    sy_imp.add_argument("file", help="bundle JSON file to import")
+    sy_imp.add_argument("--insecure", action="store_true",
+                        help="allow importing an unsigned bundle (NOT for production)")
+    sy_imp.set_defaults(func=cmd_sync_import)
     return p
 
 
