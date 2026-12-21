@@ -25,6 +25,8 @@ improvising attacker.
 - ✅ Hash-chained append-only audit trace (tamper-evident).
 - 🟡 Engagement authoring from the console → writes an **unsigned draft** scope
   (Build tab). Signing stays a deliberate CLI step (key off the browser).
+- 🟡 Live-lab readiness indicator (Control tab): shows signing key, signed
+  scopes, Splunk and WinRM status — what a REAL run needs (stays CLI).
 - ⬜ Approval workflow (draft → signed → approved → runnable) surfaced in the UI.
 - ⬜ Per-user roles / who-can-sign (RBAC).
 
@@ -47,9 +49,11 @@ improvising attacker.
 ### 4. Continuous operation
 - ✅ Core campaign orchestration (`ContinuousScheduler`, cycles + interval,
   durable state, fail-closed).
-- ✅ Campaigns register surfaced in the console (Campaigns tab, read-only).
-- ⬜ Launch / pause / resume campaigns from the console (simulated first).
-- ⬜ Scheduling UI (cron-like), drift alerts between cycles.
+- ✅ Campaigns register surfaced in the console (Campaigns tab).
+- ✅ Launch a **simulated** campaign (N cycles) from the console; burndown moves.
+- ✅ **Regression alerts (new):** `to_review` transitions surfaced as alerts
+  (covered→not-covered or measurable→error) in a cross-exercise Overview banner.
+- ⬜ Pause/resume + cron-like scheduling of live campaigns (stays CLI for now).
 
 ### 5. Observability (what ran, when, where, by whom)
 - ✅ **Activity tab (new):** reads the hash-chained trace into a feed —
@@ -57,8 +61,9 @@ improvising attacker.
   high-priority. Append-only, so history cannot be rewritten.
 - ✅ Adversary kill-chain board with live per-technique status + sparkline.
 - ✅ Overview KPIs + burndown; auto-refresh ("live") toggle.
-- ⬜ Per-run drill-down (full step timeline for one run_id).
-- ⬜ Full ATT&CK matrix heatmap view.
+- ✅ **Per-technique drill-down (new):** click a matrix cell → every run of that
+  technique across exercises, with result/TTD/explanation (`/api/technique`).
+- ✅ **ATT&CK matrix heatmap (new):** full catalog by tactic, colored by status.
 
 ### 6. Agents (propose-only)
 - ✅ Deterministic analyst / detection / SOC agents (default, free, auditable).
@@ -68,7 +73,9 @@ improvising attacker.
 - ✅ Cost guards: hard `max_tokens` ceiling (2048), per-process call cap,
   cheap default model (`claude-haiku-5-5`). Degrades to deterministic with a
   clear note when `ANTHROPIC_API_KEY` is absent.
-- ⬜ LLM-proposed **next scope** (advisory planner) — proposes, never runs.
+- ✅ **"Propose next scope" agent (new):** prioritizes uncovered/expired
+  techniques as the next engagement (deterministic; Claude variant reorders).
+  Advisory only — author it in Build and sign before running.
 - ⬜ Usage/cost dashboard across runs.
 
 ### 7. Detection-as-code lifecycle
@@ -100,8 +107,12 @@ treat a key pasted into a chat as compromised and rotate it after testing.
 
 ## Next up (recommended order)
 
-1. Per-run drill-down + ATT&CK matrix view (observability depth).
-2. Launch/pause simulated campaigns from the console (continuous, no lab).
-3. Approval workflow for drafts (draft → signed → approved).
-4. LLM advisory "next scope" proposer (behind the signature gate).
-5. Alerting on regression / kill-switch.
+1. Approval workflow for drafts (draft → signed → approved → runnable) in the UI.
+2. External alerting (Slack/webhook) on the regression alerts already computed.
+3. Pause/resume + scheduling of live campaigns from the console.
+4. Usage/cost dashboard for the Claude agents.
+5. Gated REAL execution from the console (signed scope + explicit confirmation).
+
+Done this session (A/B/C/D tranche): ATT&CK matrix + per-technique drill-down,
+regression alerts + simulated campaigns, "propose next scope" agent, live-lab
+readiness indicator. 149 tests green.

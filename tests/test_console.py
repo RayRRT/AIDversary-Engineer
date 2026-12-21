@@ -222,6 +222,73 @@ def test_run_simulated_campaign_records_cycles(tmp_path, monkeypatch):
     assert cl and len(cl[0]["exercises"][0]["snapshots"]) >= 2
 
 
+def test_matrix_and_technique_detail(tmp_path, monkeypatch):
+    monkeypatch.setattr(webconsole, "_SCOPES_DIR", str(tmp_path))
+    webconsole._write_draft_scope({
+        "client": "mtx", "exercise": "mtx1",
+        "window_start": "2026-01-01T00:00", "window_end": "2027-01-01T00:00",
+        "allowed_techniques": ["T1059.001"], "allowed_hosts": ["evildev"],
+        "allowed_cidrs": ["192.168.1.0/24"], "allowed_ports": [5985], "max_risk": "R1",
+        "seeded_facts": ["initial_access(evildev)"],
+    })
+    cfg = Config(
+        scope_signing_key="k", db_path=str(tmp_path / "p.sqlite"),
+        trace_path=str(tmp_path / "a.jsonl"),
+        splunk=SplunkConfig(host="", port=8089, token="", verify=False,
+                            hec_url="", hec_token="", hec_index="aidversary"),
+        winrm=WinRMConfig(user="jdoe", password="", transport="ntlm", port=5985, scheme="http"),
+        llm=LLMConfig(),
+    )
+    webconsole.run_simulated(cfg, "mtx1.yaml")
+    sim = webconsole._sim_db_path(cfg)
+    st = webconsole.build_state(cfg, sim)
+    mtx = st["matrix"]
+    assert mtx and sum(len(c["techniques"]) for c in mtx) >= 1
+    # the technique we ran shows a measured status somewhere in the matrix
+    allt = {t["technique_id"]: t for c in mtx for t in c["techniques"]}
+    assert allt["T1059.001"]["measured"] is True
+    det = webconsole._technique_detail(sim, "T1059.001")
+    assert det["technique_id"] == "T1059.001"
+    assert len(det["runs"]) >= 1
+
+
+def _tmp_cfg(tmp_path):
+    return Config(
+        scope_signing_key="k", db_path=str(tmp_path / "p.sqlite"),
+        trace_path=str(tmp_path / "a.jsonl"),
+        splunk=SplunkConfig(host="", port=8089, token="", verify=False,
+                            hec_url="", hec_token="", hec_index="aidversary"),
+        winrm=WinRMConfig(user="jdoe", password="", transport="ntlm", port=5985, scheme="http"),
+        llm=LLMConfig(),
+    )
+
+
+def test_agent_nextscope_is_deterministic_proposal(tmp_path, monkeypatch):
+    monkeypatch.setattr(webconsole, "_SCOPES_DIR", str(tmp_path))
+    webconsole._write_draft_scope({
+        "client": "ns", "exercise": "ns1",
+        "window_start": "2026-01-01T00:00", "window_end": "2027-01-01T00:00",
+        "allowed_techniques": ["T1059.001", "T1018"], "allowed_hosts": ["evildev"],
+        "allowed_cidrs": ["192.168.1.0/24"], "allowed_ports": [5985, 5986, 22, 8089, 389, 88],
+        "max_risk": "R1", "seeded_facts": ["initial_access(evildev)"],
+    })
+    cfg = _tmp_cfg(tmp_path)
+    webconsole.run_simulated(cfg, "ns1.yaml")
+    text = webconsole.agent_nextscope(cfg, "ns1", webconsole._sim_db_path(cfg))
+    assert "Proposed next engagement" in text
+    assert isinstance(text, str) and text.strip()
+
+
+def test_alerts_empty_store(tmp_path):
+    from aidversary.store import Store
+    cfg = _tmp_cfg(tmp_path)
+    store = Store(cfg.db_path)
+    try:
+        assert webconsole._alerts(cfg.db_path, store) == []
+    finally:
+        store.close()
+
+
 def test_run_simulated_campaign_caps_cycles(tmp_path, monkeypatch):
     monkeypatch.setattr(webconsole, "_SCOPES_DIR", str(tmp_path))
     webconsole._write_draft_scope({

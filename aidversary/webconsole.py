@@ -391,6 +391,57 @@ def _write_draft_scope(payload: dict) -> dict:
     }
 
 
+# ---- ATT&CK matrix (full-catalog coverage heatmap) ----------------------
+
+def _matrix(db_path: str, store: Store) -> list[dict]:
+    """The whole catalog as an ATT&CK-style matrix: one column per tactic, one
+    cell per technique, colored by its current detection status."""
+    try:
+        from .catalog import load_catalog
+        procs = [p for (p, _h) in load_catalog(_CATALOG_DIR).values()]
+    except Exception:
+        return []
+    status = _technique_status(db_path, store)
+    order = list(_TACTIC_LABELS.keys())
+    lanes: dict[str, list[dict]] = {}
+    seen: set[str] = set()
+    for p in procs:
+        if p.technique_id in seen:   # one cell per technique
+            continue
+        seen.add(p.technique_id)
+        tactic = p.tactics[0] if p.tactics else "other"
+        st = status.get(p.technique_id)
+        lanes.setdefault(tactic, []).append({
+            "technique_id": p.technique_id,
+            "name": p.name,
+            "risk": f"R{int(p.risk)}",
+            "status": st["result"] if st else "not_measured",
+            "ttd": st["ttd"] if st else None,
+            "measured": bool(st),
+        })
+    out = []
+    for tactic in sorted(lanes, key=lambda t: order.index(t) if t in order else 99):
+        techs = sorted(lanes[tactic], key=lambda x: x["technique_id"])
+        out.append({
+            "tactic": tactic,
+            "label": _tactic_label(tactic),
+            "measured": sum(1 for t in techs if t["measured"]),
+            "covered": sum(1 for t in techs if t["status"] in _COVERED_RESULTS),
+            "techniques": techs,
+        })
+    return out
+
+
+def _technique_detail(db_path: str, technique_id: str) -> dict:
+    """Per-technique drill-down: every run across exercises, with its score."""
+    store = Store(db_path)
+    try:
+        runs = store.technique_runs(technique_id)
+    finally:
+        store.close()
+    return {"technique_id": technique_id, "runs": runs}
+
+
 # ---- activity log (agent/step telemetry from the hash-chained trace) -----
 
 _ACTIVITY_FIELDS = ("verdict", "reason", "result", "ttd_s", "exit_code",
@@ -434,6 +485,31 @@ def _activity(trace_path: str, limit: int = 400) -> list[dict]:
         })
     rows.reverse()
     return rows[:limit]
+
+
+def _alerts(db_path: str, store: Store) -> list[dict]:
+    """Regression alerts: techniques whose detection got WORSE between
+    measurements (covered -> not covered, or measurable -> error). These are the
+    `to_review` transitions the History flags — the continuous-purple-team signal
+    that a control broke. Honest: covered->not-covered is REVIEW, not asserted as
+    a regression (could be a measurement correction); the operator decides."""
+    from .history import History
+
+    groups = _tenant_exercises(db_path)
+    out: list[dict] = []
+    for exs in groups.values():
+        for ex in exs:
+            h = History.from_rows(ex, store.measurements(ex))
+            for t in h.to_review():
+                out.append({
+                    "exercise": ex, "technique_id": t.technique_id,
+                    "host": t.host, "siem": t.siem,
+                    "before": t.before.value, "after": t.after.value,
+                    "kind": t.kind.value,
+                    "at": t.at.isoformat() if t.at else None,
+                })
+    out.sort(key=lambda a: a["at"] or "", reverse=True)
+    return out
 
 
 def _campaigns(db_path: str) -> list[dict]:
@@ -517,13 +593,20 @@ def build_state(config: Config, db_path: str | None = None) -> dict:
             "trace": {"ok": bool(ok), "detail": detail},
             "clients": clients,
             "adversaries": _adversaries(config, store, db),
+            "matrix": _matrix(db, store),
             "profiles": _profiles(),
             "scopes": _scopes(),
             "catalog": _catalog_tactics(),
             "client_names": _client_names(db),
             "activity": _activity(trace_path),
             "campaigns": _campaigns(db),
+            "alerts": _alerts(db, store),
             "llm": _llm_state(config),
+            "lab": {
+                "splunk_configured": config.splunk.configured,
+                "winrm_configured": config.winrm.configured,
+                "signing_key": bool(config.scope_signing_key),
+            },
         }
     finally:
         store.close()
@@ -657,26 +740,26 @@ def run_simulated_campaign(config: Config, scope_path: str, cycles: int) -> dict
 
 # ---- deterministic agents (propose, never apply) ------------------------
 
-def _coverage_report(config: Config, exercise: str):
-    store = Store(config.db_path)
+def _coverage_report(config: Config, exercise: str, db_path: str | None = None):
+    store = Store(db_path or config.db_path)
     rows = store.latest_results(exercise)
     report = build_report(rows, exercise=exercise, ttl_days=DEFAULT_TTL_DAYS)
     return store, report
 
 
-def agent_narrative(config: Config, exercise: str) -> str:
+def agent_narrative(config: Config, exercise: str, db_path: str | None = None) -> str:
     from .agents import DeterministicAnalystAgent
-    store, report = _coverage_report(config, exercise)
+    store, report = _coverage_report(config, exercise, db_path)
     try:
         return DeterministicAnalystAgent().narrative(report)
     finally:
         store.close()
 
 
-def agent_detect(config: Config, exercise: str) -> str:
+def agent_detect(config: Config, exercise: str, db_path: str | None = None) -> str:
     from .agents import DeterministicDetectionAgent
     from .catalog import load_catalog
-    store, report = _coverage_report(config, exercise)
+    store, report = _coverage_report(config, exercise, db_path)
     try:
         procs = [p for (p, _h) in load_catalog(_CATALOG_DIR).values()]
         proposals = DeterministicDetectionAgent().propose(report, procs, library=None)
@@ -694,10 +777,10 @@ def agent_detect(config: Config, exercise: str) -> str:
         store.close()
 
 
-def agent_soc(config: Config, exercise: str) -> str:
+def agent_soc(config: Config, exercise: str, db_path: str | None = None) -> str:
     from .agents import DeterministicSOCAgent
     from .correlate import CorrelationEvent, correlate
-    store, _report = _coverage_report(config, exercise)
+    store, _report = _coverage_report(config, exercise, db_path)
     try:
         events = []
         for r in store.correlation_events(exercise):
@@ -714,7 +797,40 @@ def agent_soc(config: Config, exercise: str) -> str:
         store.close()
 
 
-_AGENTS = {"narrative": agent_narrative, "detect": agent_detect, "soc": agent_soc}
+def agent_nextscope(config: Config, exercise: str, db_path: str | None = None) -> str:
+    """Propose the NEXT engagement: prioritize the techniques not currently
+    covered (gaps first, then expired). Deterministic; the LLM variant reorders
+    and explains. A proposal only — author it in Build and sign before running."""
+    store, report = _coverage_report(config, exercise, db_path)
+    try:
+        stale = report.stale_cells()
+        focus: list[str] = []
+        for c in stale:
+            if c.technique_id not in focus:
+                focus.append(c.technique_id)
+        lines = [f"# Proposed next engagement — {exercise}", ""]
+        if focus:
+            lines += [
+                f"Focus the next run on the {len(focus)} technique(s) not currently covered "
+                "(real gaps first, then expired re-tests):", "",
+            ]
+            lines += [f"- {t}" for t in focus]
+        else:
+            lines += ["No open gaps. Rotate techniques, raise difficulty, or re-test for drift.", ""]
+        lines += [
+            "",
+            "Rationale: close measured gaps before widening scope, so each run moves "
+            "the burndown. Author this as a scope in **Build**, sign it, then run.",
+        ]
+        return "\n".join(lines)
+    finally:
+        store.close()
+
+
+_AGENTS = {
+    "narrative": agent_narrative, "detect": agent_detect,
+    "soc": agent_soc, "nextscope": agent_nextscope,
+}
 
 # ---- optional Claude backing for the propose-only agents ----------------
 # The deterministic agents above are always the default and the ground truth.
@@ -740,6 +856,12 @@ _LLM_SYSTEM = {
         "You are a SOC lead triaging the incidents below. Summarize, prioritize by "
         "severity and recommend next actions, using ONLY what is provided. Markdown, concise."
     ),
+    "nextscope": (
+        "You are a purple-team lead planning the next engagement. From the gap list "
+        "below, propose a focused next scope: which techniques to run next and why, "
+        "ordered by impact. Use ONLY the techniques listed; invent none. Make clear it "
+        "is a proposal to be signed before running. Markdown, concise."
+    ),
 }
 
 
@@ -762,10 +884,10 @@ def _make_claude_client(config: Config, model: str):
     )
 
 
-def agent_llm(config: Config, exercise: str, kind: str, model: str) -> dict:
+def agent_llm(config: Config, exercise: str, kind: str, model: str, db_path: str | None = None) -> dict:
     """Claude-backed PROPOSE agent, grounded on the deterministic output."""
     from .llm import ClaudeClient
-    grounding = _AGENTS[kind](config, exercise)
+    grounding = _AGENTS[kind](config, exercise, db_path)
     client = _make_claude_client(config, model)
     system = _LLM_SYSTEM.get(kind, _LLM_SYSTEM["narrative"])
     prompt = (
@@ -828,6 +950,19 @@ def make_handler(config: Config):
                 try:
                     self._json(200, build_state(config, db))
                 except Exception as exc:  # deterministic surface, never a stack trace
+                    self._json(500, {"error": str(exc)})
+                return
+            if parsed.path == "/api/technique":
+                q = parse_qs(parsed.query)
+                tid = (q.get("id", [""])[0]).strip()
+                source = q.get("source", ["production"])[0]
+                db = _sim_db_path(config) if source == "simulation" else config.db_path
+                if not tid:
+                    self._json(400, {"error": "id is required"})
+                    return
+                try:
+                    self._json(200, _technique_detail(db, tid))
+                except Exception as exc:
                     self._json(500, {"error": str(exc)})
                 return
             if parsed.path == "/api/report":
@@ -895,23 +1030,25 @@ def make_handler(config: Config):
                 body = self._read_body()
                 exercise = str(body.get("exercise", "")).strip()
                 model = str(body.get("model", "")).strip()
+                source = str(body.get("source", "")).strip()
+                db = _sim_db_path(config) if source == "simulation" else config.db_path
                 if not exercise:
                     self._json(400, {"error": "exercise is required"})
                     return
                 if model and model.lower() != "deterministic":
                     from .llm import LLMNotConfigured, LLMError
                     try:
-                        self._json(200, agent_llm(config, exercise, kind, model))
+                        self._json(200, agent_llm(config, exercise, kind, model, db))
                     except LLMNotConfigured as exc:
                         self._json(200, {
-                            "text": fn(config, exercise), "engine": "deterministic",
+                            "text": fn(config, exercise, db), "engine": "deterministic",
                             "note": (f"Claude not available ({exc}); showing the deterministic "
                                      f"agent. Add ANTHROPIC_API_KEY to .env to enable models."),
                         })
                     except LLMError as exc:
                         self._json(502, {"error": f"LLM error: {exc}"})
                     return
-                self._json(200, {"text": fn(config, exercise), "engine": "deterministic"})
+                self._json(200, {"text": fn(config, exercise, db), "engine": "deterministic"})
             except Exception as exc:
                 self._json(500, {"error": str(exc)})
 

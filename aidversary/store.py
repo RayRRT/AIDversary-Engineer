@@ -247,6 +247,20 @@ class Store:
             for row in rows
         ]
 
+    def technique_runs(self, technique_id: str) -> list[dict]:
+        """Every run of a technique across all exercises, with its score (if any).
+
+        Drives the per-technique drill-down in the console. LEFT JOIN so
+        preflight-denied / unscored runs still appear.
+        """
+        rows = self._conn.execute(
+            "SELECT r.run_id, r.exercise, r.host, r.tenant, r.status, "
+            "r.started_at, r.ended_at, s.siem, s.result, "
+            "s.time_to_detection_seconds AS ttd, s.explanation "
+            "FROM runs r LEFT JOIN scores s ON s.run_id = r.run_id "
+            "WHERE r.technique_id=? ORDER BY r.ended_at, r.started_at", (technique_id,))
+        return [dict(row) for row in rows]
+
     def correlation_events(self, exercise: str) -> list[dict]:
         """Events to correlate: one dict per scored run, with its alert (if
         there was one). Deterministic, ordered by time."""

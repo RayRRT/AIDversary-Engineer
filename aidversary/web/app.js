@@ -81,6 +81,7 @@ function render() {
   }
   renderOverview();
   renderAdversary();
+  renderMatrix();
   renderBuild();
   renderAgentsTab();
   renderCampaigns();
@@ -122,6 +123,13 @@ function renderOverview() {
   $("#ov-title").textContent = c.label;
   $("#ov-sub").textContent = `${c.exercises.length} exercises · live from the ${STATE.source || "production"} store`;
   $("#report-link").href = "/api/report" + (SOURCE === "simulation" ? "?source=simulation" : "");
+
+  const alerts = STATE.alerts || [];
+  $("#ov-alerts").innerHTML = alerts.length
+    ? `<div class="danger-note"><strong>&#9888; ${alerts.length} coverage regression(s) to review</strong>
+        &mdash; a detection may have broken (covered &rarr; not covered, or measurable &rarr; error).
+        ${alerts.slice(0, 6).map((a) => `<span class="mono">${esc(a.technique_id)}</span> ${esc(a.before)}&rarr;${esc(a.after)} <span class="muted">(${esc(prettyExercise(a.exercise))})</span>`).join(" &middot; ")}${alerts.length > 6 ? " &hellip;" : ""}</div>`
+    : "";
 
   $("#ov-kpis").innerHTML = [
     kpi(measured, "measured cells"),
@@ -305,6 +313,47 @@ function techCard(t) {
       <a class="mono" style="font-size:11.5px" href="${esc(attackUrl(t.technique_id))}" target="_blank" rel="noopener">View ${esc(t.technique_id)} on MITRE ATT&amp;CK &#8599;</a>
     </div>
   </div>`;
+}
+
+// ---- ATT&CK matrix --------------------------------------------------
+function renderMatrix() {
+  const m = STATE.matrix || [];
+  const host = $("#matrix-board");
+  if (!m.length) { host.innerHTML = `<div class="empty">no catalog</div>`; return; }
+  $("#matrix-legend").innerHTML = ["alerted", "detected", "logged", "not_logged", "not_measured"]
+    .map((s) => `<span class="mono" style="font-size:12px"><i class="sq v-${esc(s)}"></i> ${esc(s)}</span>`).join("");
+  host.innerHTML = `<div class="matrix">` + m.map((col) => `
+    <div class="mcol">
+      <div class="mcol-h"><span>${esc(col.label)}</span><span class="badge">${col.covered}/${col.measured}</span></div>
+      ${col.techniques.map((t) => `<div class="mcell s-${esc(t.status)}" data-tid="${esc(t.technique_id)}"
+        title="${esc(t.technique_id)} ${esc(t.name)} — ${esc(t.status)}${t.measured && t.ttd != null ? " · " + fmtTtd(t.ttd) : ""}">
+        <span class="mono">${esc(t.technique_id)}</span></div>`).join("")}
+    </div>`).join("") + `</div>`;
+}
+
+async function showTechnique(tid) {
+  const d = $("#matrix-detail");
+  d.style.display = "block";
+  d.innerHTML = `<div class="empty">loading ${esc(tid)}&hellip;</div>`;
+  try {
+    const url = "/api/technique?id=" + encodeURIComponent(tid) + (SOURCE === "simulation" ? "&source=simulation" : "");
+    const r = await fetch(url);
+    const j = await r.json();
+    if (!r.ok) { d.innerHTML = `<div class="empty">error: ${esc(j.error || r.status)}</div>`; return; }
+    const runs = j.runs || [];
+    const rows = runs.map((x) => `<tr>
+      <td class="mono muted">${esc((x.ended_at || x.started_at || "").replace("T", " ").slice(0, 19))}</td>
+      <td>${esc(prettyExercise(x.exercise))}</td><td>${esc(x.host || "")}</td>
+      <td>${x.result ? resultChip(x.result) : `<span class="chip r-not_measured">${esc(x.status || "-")}</span>`}</td>
+      <td>${fmtTtd(x.ttd)}</td><td class="muted" style="font-size:12px">${esc(x.explanation || "")}</td></tr>`).join("");
+    d.innerHTML = `<div class="row" style="justify-content:space-between; align-items:center">
+        <h3 style="margin:0">${esc(tid)} &mdash; run history</h3>
+        <a class="btn ghost" href="${esc(attackUrl(tid))}" target="_blank" rel="noopener">ATT&amp;CK &#8599;</a></div>
+      ${runs.length ? `<table style="margin-top:10px"><thead><tr><th>When (UTC)</th><th>Exercise</th><th>Host</th>
+        <th>Result</th><th>TTD</th><th>Explanation</th></tr></thead><tbody>${rows}</tbody></table>`
+      : `<div class="empty">no runs recorded for ${esc(tid)} in this data source</div>`}`;
+    d.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (err) { d.innerHTML = `<div class="empty">error: ${esc(err.message)}</div>`; }
 }
 
 // ---- build engagement (write unsigned draft scope) ------------------
@@ -550,7 +599,7 @@ async function runAgent(kind) {
   try {
     const r = await fetch("/api/agent/" + kind, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ exercise: ex, model }),
+      body: JSON.stringify({ exercise: ex, model, source: SOURCE }),
     });
     const j = await r.json();
     if (!r.ok) { out.innerHTML = `<div class="empty">error: ${esc(j.error || r.status)}</div>`; return; }
@@ -661,6 +710,19 @@ function drawActivity() {
 
 // ---- control --------------------------------------------------------
 function renderControl() {
+  const lab = STATE.lab || {};
+  const ok = (b) => b ? `<span class="chip r-alerted">ready</span>` : `<span class="chip r-not_logged">missing</span>`;
+  const signed = (STATE.scopes || []).filter((s) => s.signed).length;
+  $("#lab-readiness").innerHTML = `
+    <h3>Live-lab readiness</h3>
+    <p class="hint">What a REAL run needs. These stay in the CLI on purpose — the browser never fires live-lab actions.</p>
+    <table><tbody>
+      <tr><td>Scope signing key</td><td>${ok(lab.signing_key)}</td><td class="muted">AIDVERSARY_SCOPE_SIGNING_KEY</td></tr>
+      <tr><td>Signed scopes available</td><td>${signed ? `<span class="chip r-alerted">${signed}</span>` : `<span class="chip r-not_logged">0</span>`}</td><td class="muted">sign a draft from Build via the CLI</td></tr>
+      <tr><td>Splunk (SIEM)</td><td>${ok(lab.splunk_configured)}</td><td class="muted">AIDVERSARY_SPLUNK_HOST + token</td></tr>
+      <tr><td>WinRM (execution)</td><td>${ok(lab.winrm_configured)}</td><td class="muted">AIDVERSARY_WINRM_USER + password</td></tr>
+    </tbody></table>`;
+
   const p = $("#profiles-out");
   p.innerHTML = STATE.profiles.length ? STATE.profiles.map((pr) => `
     <div style="margin-bottom:10px">
@@ -716,6 +778,8 @@ document.addEventListener("click", (e) => {
   const ab = e.target.closest("[data-agent]");
   if (ab) runAgent(ab.dataset.agent);
   if (e.target.closest("a")) return;   // let ATT&CK links through without toggling
+  const mc = e.target.closest(".mcell");
+  if (mc) { showTechnique(mc.dataset.tid); return; }
   const tc = e.target.closest(".tcard");
   if (tc) {
     const k = tc.dataset.tk;
