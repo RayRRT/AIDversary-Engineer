@@ -11,6 +11,8 @@ document.addEventListener("click", (e) => {
   if (tab) switchView(tab.dataset.view);
   const ab = e.target.closest("[data-agent]");
   if (ab) runAgent(ab.dataset.agent);
+  const cc = e.target.closest("[data-camp-action]");
+  if (cc) { campaignControl(cc.dataset.campAction, cc.dataset.campId); return; }
   if (e.target.closest("a")) return;   // let ATT&CK links through without toggling
   const mc = e.target.closest(".mcell");
   if (mc) { showTechnique(mc.dataset.tid); return; }
@@ -40,6 +42,7 @@ $("#act-actor").onchange = drawActivity;
 $("#act-high").onchange = drawActivity;
 $("#act-q").oninput = drawActivity;
 $("#camp-run").onclick = runCampaign;
+$("#camp-schedule").onclick = scheduleCampaign;
 window.copyCmd = copyCmd;   // for inline onclick handlers in generated markup
 
 load();

@@ -18,6 +18,7 @@ from ..trace import AuditTrace
 from . import settings
 
 MAX_SIM_CYCLES = 10
+SIM_BATCH_DEFAULT = 3   # cycles advanced per "resume" step (bounded, operator-driven)
 
 
 def _resolve_scope_file(scope_path: str) -> Path:
@@ -123,3 +124,124 @@ def run_simulated_campaign(config: Config, scope_path: str, cycles: int) -> dict
         cs.close()
     return {"ok": True, "campaign_id": campaign_id, "exercise": scope.exercise,
             "cycles_done": st.cycles_done, "status": st.status, "last": last}
+
+
+# ---- pause / resume / schedule (operator-driven, no wall-clock firing) ----
+#
+# Simulated campaigns run synchronously, so "pause/resume" is honest only at
+# BATCH granularity: each advance runs a bounded batch of cycles and leaves the
+# campaign `paused` if cycles remain (or `completed` when the target is reached).
+# "Schedule" registers a `pending` campaign WITHOUT running it. Nothing here
+# fires on a wall clock or unattended — the operator steps it from the console;
+# real time-based scheduling stays in the CLI.
+
+def _sim_campaign_store(config: Config):
+    from ..orchestrator import CampaignStore
+    return CampaignStore(settings.sim_db_path(config))
+
+
+def _scope_name_for_exercise(exercise: str) -> str | None:
+    """Find the scope file in SCOPES_DIR whose exercise matches (to re-run a
+    campaign we only know by exercise)."""
+    from ..scope import Scope
+    base = Path(settings.SCOPES_DIR)
+    if not base.is_dir():
+        return None
+    for f in sorted(base.glob("*.yaml")):
+        try:
+            if Scope.load_yaml(str(f)).exercise == exercise:
+                return f.name
+        except Exception:
+            continue
+    return None
+
+
+def _campaign_dict(st) -> dict:
+    return {"ok": True, "campaign_id": st.campaign_id, "exercise": st.exercise,
+            "cycles_done": st.cycles_done, "max_cycles": st.max_cycles,
+            "status": st.status}
+
+
+def schedule_campaign(config: Config, scope_path: str, cycles: int,
+                      interval_seconds: float = 0.0) -> dict:
+    """Register a `pending` campaign (target cycles + interval) WITHOUT running it."""
+    from ..orchestrator import CampaignState
+    from ..scope import Scope
+
+    cycles = max(1, min(int(cycles or 1), MAX_SIM_CYCLES))
+    target = _resolve_scope_file(scope_path)
+    scope = Scope.load_yaml(str(target))
+    campaign_id = f"sim-{scope.exercise}"
+    cs = _sim_campaign_store(config)
+    try:
+        cs.delete(campaign_id)   # re-schedule cleanly (reset target + history)
+        st = CampaignState(
+            campaign_id=campaign_id, exercise=scope.exercise, scope_hash=scope.hash,
+            interval_seconds=float(interval_seconds or 0.0), max_cycles=cycles,
+            cycles_done=0, status="pending",
+        )
+        cs.upsert(st, datetime.now(timezone.utc))
+        return _campaign_dict(st)
+    finally:
+        cs.close()
+
+
+def advance_campaign(config: Config, campaign_id: str,
+                     batch: int = SIM_BATCH_DEFAULT) -> dict:
+    """Run a bounded batch of cycles for a pending/paused campaign, then leave it
+    `paused` (cycles remain) or `completed` (target reached). Resume = call again."""
+    batch = max(1, int(batch or 1))
+    cs = _sim_campaign_store(config)
+    try:
+        st = cs.load(campaign_id)
+        if st is None:
+            raise ValueError(f"unknown campaign: {campaign_id}")
+        if st.status in ("completed", "killed", "error"):
+            out = _campaign_dict(st)
+            out["note"] = "campaign already finished — reset it to run again"
+            return out
+        scope_name = _scope_name_for_exercise(st.exercise)
+        if not scope_name:
+            raise ValueError(f"no scope file for exercise '{st.exercise}' in the scopes dir")
+        target = st.max_cycles if st.max_cycles is not None else MAX_SIM_CYCLES
+
+        st.status = "running"
+        cs.upsert(st, datetime.now(timezone.utc))
+        ran = 0
+        last = None
+        killed = False
+        while st.cycles_done < target and ran < batch:
+            cyc = st.cycles_done + 1
+            started = datetime.now(timezone.utc)
+            last = run_simulated(config, scope_name)
+            ended = datetime.now(timezone.utc)
+            cs.record_cycle(campaign_id, cyc, started, ended,
+                            last["runs"], last["stopped_by_kill_switch"])
+            st.cycles_done = cyc
+            ran += 1
+            if last["stopped_by_kill_switch"]:
+                killed = True
+                break
+        st.status = "killed" if killed else ("completed" if st.cycles_done >= target else "paused")
+        cs.upsert(st, datetime.now(timezone.utc))
+        out = _campaign_dict(st)
+        out["ran"] = ran
+        out["last"] = last
+        return out
+    finally:
+        cs.close()
+
+
+def reset_campaign(config: Config, campaign_id: str) -> dict:
+    """Return a campaign to `pending` (cycles_done=0), keeping its target."""
+    cs = _sim_campaign_store(config)
+    try:
+        st = cs.load(campaign_id)
+        if st is None:
+            raise ValueError(f"unknown campaign: {campaign_id}")
+        st.cycles_done = 0
+        st.status = "pending"
+        cs.upsert(st, datetime.now(timezone.utc))
+        return _campaign_dict(st)
+    finally:
+        cs.close()

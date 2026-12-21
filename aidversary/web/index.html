@@ -145,14 +145,20 @@
         <div class="page-h"><h1>Campaigns</h1></div>
         <p class="page-sub">Continuous purple-team: a campaign repeats the loop at an interval, with durable
           state and a fail-closed kill switch. Real campaigns stay in the CLI (signed scope); here you can run a
-          <strong>simulated</strong> campaign (no lab) to watch the burndown move cycle by cycle.</p>
+          <strong>simulated</strong> campaign (no lab) to watch the burndown move cycle by cycle.
+          <strong>Schedule</strong> registers it without running; <strong>Resume</strong> advances it a batch at a
+          time (pause = stop between batches). Nothing fires on a wall clock from the browser.</p>
         <div class="card full" style="margin-bottom:16px">
           <div class="row">
             <label class="muted">Engagement (scope)</label>
             <select id="camp-scope"></select>
-            <label class="muted">Cycles</label>
+            <label class="muted">Target cycles</label>
             <input type="number" id="camp-cycles" value="3" min="1" max="10" style="width:70px">
-            <button class="btn primary" id="camp-run">Run simulated campaign</button>
+            <label class="muted">Interval (s)</label>
+            <input type="number" id="camp-interval" value="0" min="0" step="60" style="width:80px"
+              title="informational for simulated campaigns; real interval scheduling stays in the CLI">
+            <button class="btn" id="camp-schedule">Schedule (don't run)</button>
+            <button class="btn primary" id="camp-run">Run to completion</button>
           </div>
           <div class="hint" id="camp-status" style="margin-top:10px"></div>
         </div>

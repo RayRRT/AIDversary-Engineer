@@ -103,6 +103,12 @@ class CampaignStore:
         )
         self._conn.commit()
 
+    def delete(self, campaign_id: str) -> None:
+        """Remove a campaign and its cycle history (used to re-schedule cleanly)."""
+        self._conn.execute("DELETE FROM campaign_cycles WHERE campaign_id=?", (campaign_id,))
+        self._conn.execute("DELETE FROM campaigns WHERE campaign_id=?", (campaign_id,))
+        self._conn.commit()
+
     def load(self, campaign_id: str) -> CampaignState | None:
         row = self._conn.execute(
             "SELECT * FROM campaigns WHERE campaign_id=?", (campaign_id,)).fetchone()

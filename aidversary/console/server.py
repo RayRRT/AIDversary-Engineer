@@ -102,10 +102,34 @@ def make_handler(config: Config):
                     self._json(200, runner.run_simulated_campaign(config, scope, body.get("cycles", 3)))
                 self._guard(_run, client_error=True)
                 return
+            if self.path == "/api/campaign/control":
+                self._guard(lambda: self._json(200, self._campaign_control()), client_error=True)
+                return
             if self.path.startswith("/api/agent/"):
                 self._run_agent(self.path[len("/api/agent/"):])
                 return
             self._json(404, {"error": "unknown endpoint"})
+
+        def _campaign_control(self) -> dict:
+            """Schedule / resume (advance) / reset a simulated campaign.
+            No wall-clock firing: the operator steps it; real runs stay in the CLI."""
+            body = self._read_body()
+            action = str(body.get("action", "")).strip()
+            if action == "schedule":
+                scope = str(body.get("scope", "")).strip()
+                if not scope:
+                    raise ValueError("scope file is required")
+                return runner.schedule_campaign(config, scope, body.get("cycles", 3),
+                                                body.get("interval_seconds", 0.0))
+            cid = str(body.get("campaign_id", "")).strip()
+            if not cid:
+                raise ValueError("campaign_id is required")
+            if action == "advance":
+                return runner.advance_campaign(config, cid,
+                                               body.get("batch", runner.SIM_BATCH_DEFAULT))
+            if action == "reset":
+                return runner.reset_campaign(config, cid)
+            raise ValueError(f"unknown action '{action}'")
 
         def _require_scope(self) -> str:
             scope = str(self._read_body().get("scope", "")).strip()

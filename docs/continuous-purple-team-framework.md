@@ -53,7 +53,13 @@ improvising attacker.
 - ✅ Launch a **simulated** campaign (N cycles) from the console; burndown moves.
 - ✅ **Regression alerts (new):** `to_review` transitions surfaced as alerts
   (covered→not-covered or measurable→error) in a cross-exercise Overview banner.
-- ⬜ Pause/resume + cron-like scheduling of live campaigns (stays CLI for now).
+- 🟡 **Pause/resume + schedule (new, simulated):** from the Campaigns tab you can
+  **Schedule** a campaign (registered `pending`, not run), **Resume** it to advance
+  a bounded batch of cycles (it sits `paused` between batches), and **Reset** it to
+  `pending`. Honest for synchronous sim runs — pause = stop between batches.
+  Nothing fires on a wall clock from the browser; real interval scheduling and
+  live campaigns stay in the CLI (`/api/campaign/control`, `runner.schedule_/
+  advance_/reset_campaign`, `CampaignStore.delete`).
 
 ### 5. Observability (what ran, when, where, by whom)
 - ✅ **Activity tab (new):** reads the hash-chained trace into a feed —

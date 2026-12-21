@@ -320,3 +320,61 @@ def test_agent_llm_records_usage(tmp_path, monkeypatch):
 def test_build_state_includes_usage(tmp_path):
     st = state.build_state(_cfg_priced(tmp_path))
     assert "usage" in st and st["usage"]["calls"] == 0
+
+
+# ---- campaign pause / resume / schedule ---------------------------------
+
+def test_schedule_campaign_is_pending_and_does_not_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "SCOPES_DIR", str(tmp_path))
+    _draft("sched", ["T1059.001"], client="c")
+    cfg = _tmp_cfg(tmp_path)
+    res = runner.schedule_campaign(cfg, "sched.yaml", 5, interval_seconds=120)
+    assert res["status"] == "pending"
+    assert res["cycles_done"] == 0 and res["max_cycles"] == 5
+    # a pending campaign has run no cycles: the sim campaign store shows it pending
+    from aidversary.console.campaigns import campaigns
+    rows = campaigns(settings.sim_db_path(cfg))
+    assert any(r["campaign_id"] == res["campaign_id"] and r["status"] == "pending"
+               and r["cycles_done"] == 0 for r in rows)
+
+
+def test_advance_campaign_pauses_then_completes(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "SCOPES_DIR", str(tmp_path))
+    _draft("adv", ["T1059.001"], client="c")
+    cfg = _tmp_cfg(tmp_path)
+    sched = runner.schedule_campaign(cfg, "adv.yaml", 5)
+    cid = sched["campaign_id"]
+    # advance a batch of 2 -> paused at 2/5
+    r1 = runner.advance_campaign(cfg, cid, batch=2)
+    assert r1["cycles_done"] == 2 and r1["status"] == "paused" and r1["ran"] == 2
+    # resume with a big batch -> completes at 5/5 (bounded by target)
+    r2 = runner.advance_campaign(cfg, cid, batch=99)
+    assert r2["cycles_done"] == 5 and r2["status"] == "completed" and r2["ran"] == 3
+    # advancing a finished campaign is a no-op with a note
+    r3 = runner.advance_campaign(cfg, cid, batch=1)
+    assert r3["status"] == "completed" and r3.get("ran", 0) == 0 and "note" in r3
+
+
+def test_reset_campaign_returns_to_pending(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "SCOPES_DIR", str(tmp_path))
+    _draft("rst", ["T1059.001"], client="c")
+    cfg = _tmp_cfg(tmp_path)
+    cid = runner.schedule_campaign(cfg, "rst.yaml", 3)["campaign_id"]
+    runner.advance_campaign(cfg, cid, batch=99)   # complete it
+    res = runner.reset_campaign(cfg, cid)
+    assert res["status"] == "pending" and res["cycles_done"] == 0 and res["max_cycles"] == 3
+
+
+def test_campaign_store_delete(tmp_path):
+    from aidversary.orchestrator import CampaignStore, CampaignState
+    from datetime import datetime, timezone
+    cs = CampaignStore(str(tmp_path / "c.sqlite"))
+    try:
+        st = CampaignState(campaign_id="x", exercise="e", scope_hash="h",
+                           interval_seconds=0.0, max_cycles=2, cycles_done=0, status="pending")
+        cs.upsert(st, datetime.now(timezone.utc))
+        assert cs.load("x") is not None
+        cs.delete("x")
+        assert cs.load("x") is None
+    finally:
+        cs.close()
