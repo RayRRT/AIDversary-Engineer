@@ -385,7 +385,7 @@ def cmd_report_campaign(args) -> int:
 
 
 def cmd_console_serve(args) -> int:
-    from .webconsole import serve
+    from .console import serve
     config = load_config(args.env)
     serve(config, host=args.host, port=args.port)
     return 0

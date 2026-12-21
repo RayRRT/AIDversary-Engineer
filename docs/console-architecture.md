@@ -1,0 +1,60 @@
+# Console architecture (`aidversary/console/`)
+
+The operator console was a single `webconsole.py`. As it grew (observability,
+authoring, simulated runs, campaigns, agents, LLM), it was split into one module
+per concern. This document is the map and the rules that keep it modular.
+
+## Module map
+
+| Module | Responsibility |
+|--------|----------------|
+| `settings.py` | paths, content types, production/simulation store resolution (`SCOPES_DIR`, `sim_db_path`, `resolve_db`) |
+| `measurement.py` | shared store reads: `tenant_exercises`, `technique_status`, tactic vocabulary (`TACTIC_LABELS`, `tactic_label`), `COVERED_RESULTS` |
+| `history_views.py` | `exercise_state` (burndown) + `alerts` (regression transitions) |
+| `attack.py` | `adversaries` (kill-chain board), `matrix` (ATT&CK heatmap), `technique_detail` (drill-down) |
+| `catalog_view.py` | `profiles`, `scopes`, `catalog_tactics`, `client_names` |
+| `authoring.py` | `write_draft_scope` — writes an **unsigned** draft scope from the Build form |
+| `runner.py` | `run_simulated`, `run_simulated_campaign` (simulated backends, separate sim store) |
+| `campaigns.py` | `campaigns` register listing |
+| `activity.py` | `activity` — the hash-chained trace as a who/what/when feed |
+| `report.py` | `report_html` — downloadable dashboard_v2 |
+| `agent_api.py` | propose-only agents (`agent_narrative/detect/soc/nextscope`), `agent_llm`, `llm_state` |
+| `state.py` | `build_state` — the single JSON the SPA fetches |
+| `server.py` | HTTP routing, static files, `serve()`, `make_handler()` |
+| `__init__.py` | public facade: `serve`, `make_handler`, `build_state` |
+
+## Dependency direction (no cycles)
+
+```
+server → state → {attack, history_views, catalog_view, activity, campaigns, agent_api}
+                      │
+                      └→ measurement → store/History (core)
+authoring / runner / report → settings + core
+```
+
+Leaf view modules never import `state` or `server`. `settings` and `measurement`
+have no console-internal dependencies beyond each other/core.
+
+## Conventions (so it never becomes a monolith again)
+
+1. **One concern per module.** A new tab/feature is a new view module (or an
+   extension of the closest one), wired into `state.build_state` and routed in
+   `server.py`. Don't grow a module past its concern.
+2. **Config/paths live in `settings.py`** and are read through the module
+   (`settings.SCOPES_DIR`), giving one override/patch point (tests patch there).
+3. **Reads go through `measurement.py` or the store API**, not ad-hoc SQL in a
+   view.
+4. **No live-lab action from the browser.** The console writes *unsigned* drafts
+   and runs only *simulated* backends (to a separate simulation store). Real
+   emulation/deploys stay in the CLI behind a signed scope + confirmation.
+5. **LLM only in `agent_api.py`**, always grounded on deterministic output and
+   always a proposal. The core must import and run with no API key.
+6. **HTTP stays thin.** `server.py` parses/routes/guards and delegates; business
+   logic lives in the view modules, which are unit-testable without HTTP.
+
+## Testing
+
+`tests/test_console.py` imports the modules directly (not through HTTP) and
+patches `console.settings.SCOPES_DIR`. The LLM client is tested with an injected
+fake transport — no network, no spend. Keep new view logic pure enough to test
+the same way.

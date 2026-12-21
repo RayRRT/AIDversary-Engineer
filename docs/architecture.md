@@ -102,3 +102,29 @@ summary index. The connector's `fetch_alerts` reads that index (and `notable` if
 Enterprise Security is present), correlates by marker or source IP, deduplicates in
 Python, and reports time-to-detection from the rule's write time (`_indextime`).
 See [`lab-setup.md`](lab-setup.md).
+
+## Layers above the core (added later)
+
+The core above has no dependency on the console or any LLM. Two layers sit on top,
+each keeping the "AI proposes, code judges" boundary explicit:
+
+```
+  console/ (HTTP + views) · web/ (SPA)   thin, read-only; no live-lab actions
+        │ reads only
+  agents/ + llm.py                        PROPOSE only; AI lives here, never core
+        │ proposals pass the guardrail
+  core (loop, guardrail, scope, store…)   deterministic, reproducible
+```
+
+### Propose-only agent layer
+`agents/` holds deterministic analyst / detection / SOC agents. `llm.py` is an
+optional Claude client (stdlib, cost-guarded) used **only** to reformat a
+deterministic agent's output — grounded on it, inventing nothing. The core stays
+importable and runnable with no API key; an agent never deploys or widens scope.
+
+### The console package (`aidversary/console/`)
+Refactored from a single `webconsole.py` into one module per concern so it stays
+maintainable as it grows — see [`console-architecture.md`](console-architecture.md)
+for the module map and the conventions that keep it from becoming a monolith again
+(one concern per module; paths in `settings.py`; reads via `measurement.py`/the
+store; no live-lab action from the browser; LLM only in `agent_api.py`).
