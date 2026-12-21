@@ -76,7 +76,10 @@ improvising attacker.
 - ✅ **"Propose next scope" agent (new):** prioritizes uncovered/expired
   techniques as the next engagement (deterministic; Claude variant reorders).
   Advisory only — author it in Build and sign before running.
-- ⬜ Usage/cost dashboard across runs.
+- ✅ **Usage/cost dashboard (new):** every Claude call is appended to a JSONL
+  ledger (exact tokens); the **Usage** tab shows totals, per-model/per-agent
+  breakdown and recent calls. Cost in money appears only when price rates are
+  set (`AIDVERSARY_LLM_PRICE_IN/OUT`) — rates are never guessed.
 
 ### 7. Detection-as-code lifecycle
 - ✅ Detection agent proposes rules (imported or derived from telemetry).

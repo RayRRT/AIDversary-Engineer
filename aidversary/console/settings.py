@@ -46,3 +46,10 @@ def sim_trace_path(config: Config) -> str:
 def resolve_db(config: Config, source: str | None) -> str:
     """Pick the store a request targets: 'simulation' -> sim store, else prod."""
     return sim_db_path(config) if source == "simulation" else config.db_path
+
+
+def usage_path(config: Config) -> str:
+    """Append-only ledger (JSONL) of Claude agent calls, for the usage dashboard.
+    A sibling of the measurement store so it travels with the deployment."""
+    p = Path(config.db_path)
+    return str(p.with_name(p.stem + ".console-usage.jsonl")) if p.suffix else str(p) + ".console-usage.jsonl"

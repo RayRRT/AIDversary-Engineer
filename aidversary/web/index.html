@@ -20,6 +20,7 @@
         <div class="tab" data-view="matrix">Matrix</div>
         <div class="tab" data-view="build">Build</div>
         <div class="tab" data-view="agents">Agents</div>
+        <div class="tab" data-view="usage">Usage</div>
         <div class="tab" data-view="campaigns">Campaigns</div>
         <div class="tab" data-view="activity">Activity</div>
         <div class="tab" data-view="control">Control</div>
@@ -125,6 +126,20 @@
         <div class="card full"><div id="agent-out" class="empty">Pick an exercise and run an agent.</div></div>
       </section>
 
+      <!-- USAGE -->
+      <section class="view" id="view-usage">
+        <div class="page-h"><h1>Claude usage &amp; cost</h1></div>
+        <p class="page-sub">Every Claude-backed agent run is logged to an append-only ledger with exact
+          token counts. Deterministic agents are free and never appear here. Cost in money is shown only when
+          you set price rates (<span class="mono">AIDVERSARY_LLM_PRICE_IN/OUT</span>) &mdash; token counts are always exact.</p>
+        <div class="kpis" id="usage-kpis"></div>
+        <div class="grid" id="usage-breakdown"></div>
+        <div class="card full" style="margin-top:16px">
+          <h3>Recent calls</h3>
+          <div id="usage-recent" class="empty">loading&hellip;</div>
+        </div>
+      </section>
+
       <!-- CAMPAIGNS -->
       <section class="view" id="view-campaigns">
         <div class="page-h"><h1>Campaigns</h1></div>
@@ -201,6 +216,7 @@
   <script src="/js/matrix.js"></script>
   <script src="/js/build.js"></script>
   <script src="/js/agents.js"></script>
+  <script src="/js/usage.js"></script>
   <script src="/js/campaigns.js"></script>
   <script src="/js/activity.js"></script>
   <script src="/js/control.js"></script>

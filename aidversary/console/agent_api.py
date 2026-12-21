@@ -164,6 +164,9 @@ def agent_llm(config: Config, exercise: str, kind: str, model: str, db_path: str
         f"Produce your {kind} output based strictly on the findings above."
     )
     comp = client.complete(prompt, system)
+    from . import usage
+    usage.record_call(config, exercise=exercise, kind=kind, model=comp.model,
+                      input_tokens=comp.input_tokens, output_tokens=comp.output_tokens)
     return {
         "text": comp.text,
         "engine": "claude",

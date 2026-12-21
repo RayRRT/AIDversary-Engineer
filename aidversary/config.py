@@ -104,10 +104,20 @@ class LLMConfig:
     max_tokens: int = 800
     max_calls: int = 40               # per server process
     base_url: str = "https://api.anthropic.com/v1/messages"
+    # Optional price estimate for the usage dashboard. We never guess rates: cost
+    # is shown only when the operator sets these (per 1M tokens, in `currency`).
+    # Token counts are always exact; this just turns them into money.
+    price_in_per_mtok: float = 0.0
+    price_out_per_mtok: float = 0.0
+    currency: str = "EUR"
 
     @property
     def available(self) -> bool:
         return bool(self.api_key)
+
+    @property
+    def has_pricing(self) -> bool:
+        return self.price_in_per_mtok > 0 or self.price_out_per_mtok > 0
 
 
 @dataclass(frozen=True)
@@ -162,5 +172,8 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
             max_tokens=int(env("AIDVERSARY_LLM_MAX_TOKENS", "800")),
             max_calls=int(env("AIDVERSARY_LLM_MAX_CALLS", "40")),
             base_url=env("AIDVERSARY_LLM_BASE_URL", "https://api.anthropic.com/v1/messages"),
+            price_in_per_mtok=float(env("AIDVERSARY_LLM_PRICE_IN", "0") or "0"),
+            price_out_per_mtok=float(env("AIDVERSARY_LLM_PRICE_OUT", "0") or "0"),
+            currency=env("AIDVERSARY_LLM_CURRENCY", "EUR"),
         ),
     )

@@ -11,6 +11,7 @@ from .activity import activity
 from .agent_api import llm_state
 from .campaigns import campaigns
 from .measurement import tenant_exercises
+from .usage import usage_summary
 
 
 def build_state(config: Config, db_path: str | None = None) -> dict:
@@ -48,6 +49,7 @@ def build_state(config: Config, db_path: str | None = None) -> dict:
             "campaigns": campaigns(db),
             "alerts": history_views.alerts(db, store),
             "llm": llm_state(config),
+            "usage": usage_summary(config),
             "lab": {
                 "splunk_configured": config.splunk.configured,
                 "winrm_configured": config.winrm.configured,

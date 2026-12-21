@@ -20,6 +20,7 @@ from aidversary.console import (
     runner,
     settings,
     state,
+    usage,
 )
 from aidversary.llm import (
     ClaudeClient,
@@ -258,3 +259,64 @@ def test_run_simulated_campaign_caps_cycles(tmp_path, monkeypatch):
     cfg = _tmp_cfg(tmp_path)
     res = runner.run_simulated_campaign(cfg, "capcap.yaml", 9999)
     assert res["cycles_done"] <= runner.MAX_SIM_CYCLES
+
+
+# ---- Claude usage ledger ------------------------------------------------
+
+def _cfg_priced(tmp_path, api_key="", price_in=0.0, price_out=0.0):
+    return Config(
+        scope_signing_key="k", db_path=str(tmp_path / "p.sqlite"),
+        trace_path=str(tmp_path / "a.jsonl"),
+        splunk=SplunkConfig(host="", port=8089, token="", verify=False,
+                            hec_url="", hec_token="", hec_index="aidversary"),
+        winrm=WinRMConfig(user="", password="", transport="ntlm", port=5985, scheme="http"),
+        llm=LLMConfig(api_key=api_key, model="claude-haiku-5-5",
+                      price_in_per_mtok=price_in, price_out_per_mtok=price_out),
+    )
+
+
+def test_usage_empty_without_ledger(tmp_path):
+    summ = usage.usage_summary(_cfg_priced(tmp_path))
+    assert summ["calls"] == 0 and summ["total_tokens"] == 0
+    assert summ["cost"] is None and summ["pricing"]["configured"] is False
+
+
+def test_usage_records_and_aggregates(tmp_path):
+    cfg = _cfg_priced(tmp_path)
+    usage.record_call(cfg, exercise="lab", kind="narrative",
+                      model="claude-haiku-5-5", input_tokens=100, output_tokens=40)
+    usage.record_call(cfg, exercise="lab-phase2", kind="detect",
+                      model="claude-sonnet-5-5", input_tokens=200, output_tokens=60)
+    summ = usage.usage_summary(cfg)
+    assert summ["calls"] == 2
+    assert summ["input_tokens"] == 300 and summ["output_tokens"] == 100
+    assert summ["total_tokens"] == 400
+    assert summ["cost"] is None  # no pricing configured
+    assert {b["key"] for b in summ["by_model"]} == {"claude-haiku-5-5", "claude-sonnet-5-5"}
+    assert {b["key"] for b in summ["by_kind"]} == {"narrative", "detect"}
+    assert summ["recent"][0]["kind"] == "detect"  # newest first
+
+
+def test_usage_cost_when_pricing_set(tmp_path):
+    cfg = _cfg_priced(tmp_path, price_in=3.0, price_out=15.0)
+    usage.record_call(cfg, exercise="lab", kind="narrative",
+                      model="m", input_tokens=1_000_000, output_tokens=1_000_000)
+    summ = usage.usage_summary(cfg)
+    assert summ["pricing"]["configured"] is True
+    assert summ["cost"] == 18.0  # 1M*3 + 1M*15 per MTok
+
+
+def test_agent_llm_records_usage(tmp_path, monkeypatch):
+    import aidversary.llm as llm_mod
+    monkeypatch.setattr(llm_mod, "_urllib_transport", _fake_transport("ok"))
+    cfg = _cfg_priced(tmp_path, api_key="sk-test")
+    out = agent_api.agent_llm(cfg, "lab", "narrative", "claude-haiku-5-5")
+    assert out["engine"] == "claude"
+    summ = usage.usage_summary(cfg)
+    assert summ["calls"] == 1
+    assert summ["input_tokens"] == 11 and summ["output_tokens"] == 7
+
+
+def test_build_state_includes_usage(tmp_path):
+    st = state.build_state(_cfg_priced(tmp_path))
+    assert "usage" in st and st["usage"]["calls"] == 0

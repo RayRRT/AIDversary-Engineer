@@ -106,6 +106,7 @@ function render() {
   renderMatrix();
   renderBuild();
   renderAgentsTab();
+  renderUsage();
   renderCampaigns();
   renderActivity();
   renderControl();
