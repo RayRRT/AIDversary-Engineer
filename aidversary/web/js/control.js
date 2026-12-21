@@ -39,6 +39,17 @@ function renderControl() {
     `<div class="mono" style="font-size:12px;padding:3px 0">${f.signed ? "&#128274; " : ""}${esc(f.name)}</div>`).join("")
     : `<div class="empty">no scope files</div>`;
 
+  // Real-run preflight scope picker (signed scopes first).
+  const pf = $("#pf-scope");
+  if (pf) {
+    const scopes = (STATE.scopes || []).slice().sort((a, b) => (b.signed ? 1 : 0) - (a.signed ? 1 : 0));
+    const pcur = pf.value;
+    pf.innerHTML = scopes.length
+      ? scopes.map((f) => `<option value="${esc(f.name)}">${f.signed ? "🔒 " : ""}${esc(f.name)}</option>`).join("")
+      : `<option value="">(no scopes — create one in Build, sign it in the CLI)</option>`;
+    if (pcur) pf.value = pcur;
+  }
+
   const scopeExample = (STATE.scopes.find((f) => f.signed) || STATE.scopes[0] || { name: "scopes/your_scope.signed.yaml" }).name;
   $("#control-cmds").innerHTML = `
     <h3>Launch &amp; deploy</h3>
@@ -74,6 +85,50 @@ async function runAlert(action) {
     if (s) s.innerHTML = `error: ${esc(err.message)}`;
     toast("alert failed");
   }
+}
+
+// Real-run preflight: authorize + plan, never fire. Wired to #pf-run in boot.js.
+async function runPreflight() {
+  const scope = $("#pf-scope").value;
+  const out = $("#pf-out");
+  if (!scope) { toast("pick a scope"); return; }
+  out.className = "";
+  out.innerHTML = `<div class="empty">checking ${esc(scope)}&hellip;</div>`;
+  try {
+    const r = await fetch("/api/run/preflight", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scope }),
+    });
+    const j = await r.json();
+    if (!r.ok) { out.innerHTML = `<div class="empty">error: ${esc(j.error || r.status)}</div>`; return; }
+    const okc = (b) => b ? `<span class="chip r-alerted">yes</span>` : `<span class="chip r-not_logged">no</span>`;
+    const verdict = j.authorized
+      ? `<div class="safe-note"><strong>&#10003; Authorized.</strong> This scope is cleared for a real run. The console still does not fire it &mdash; run the command below yourself.</div>`
+      : `<div class="danger-note"><strong>&#9888; Not authorized.</strong> ${j.blockers.map(esc).join("; ")}</div>`;
+    const checks = `<table style="margin-top:8px"><tbody>
+      <tr><td>Signed with configured key</td><td>${okc(j.signed)}</td></tr>
+      <tr><td>In window</td><td>${okc(j.window_ok)}</td></tr>
+      <tr><td>Splunk ready</td><td>${okc(j.lab.splunk_configured)}</td></tr>
+      <tr><td>WinRM ready</td><td>${okc(j.lab.winrm_configured)}</td></tr>
+    </tbody></table>`;
+    const planned = (j.planned || []);
+    const prows = planned.map((p) => `<tr class="${p.in_scope ? "" : "hi"}">
+      <td class="mono">${esc(p.technique_id)}</td><td>${esc(p.name)}</td>
+      <td><span class="badge risk-${esc(p.risk.toLowerCase())}">${esc(p.risk)}</span></td>
+      <td>${p.in_scope ? `<span class="chip r-alerted">in scope</span>` : `<span class="chip r-not_logged">blocked</span>`}</td>
+      <td class="muted" style="font-size:12px">${esc(p.reason || "")}</td></tr>`).join("");
+    const plannedTbl = planned.length
+      ? `<p class="hint" style="margin-top:12px">${j.in_scope_count}/${planned.length} procedure(s) in scope:</p>
+         <table><thead><tr><th>Technique</th><th>Procedure</th><th>Risk</th><th>Guardrail</th><th>Reason</th></tr></thead>
+         <tbody>${prows}</tbody></table>`
+      : `<p class="hint" style="margin-top:12px">No catalog procedures match this scope's techniques.</p>`;
+    out.innerHTML = `${verdict}
+      <div class="row" style="gap:18px; margin-top:6px"><span>Exercise <span class="mono">${esc(j.exercise)}</span></span>
+        <span>Client <span class="mono">${esc(j.client)}</span></span></div>
+      ${checks}${plannedTbl}
+      <p class="hint" style="margin-top:12px">${esc(j.note)}</p>
+      ${cmd(j.command)}`;
+  } catch (err) { out.innerHTML = `<div class="empty">error: ${esc(err.message)}</div>`; }
 }
 
 function cmd(text) {

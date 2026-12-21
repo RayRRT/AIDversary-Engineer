@@ -27,7 +27,14 @@ improvising attacker.
   (Build tab). Signing stays a deliberate CLI step (key off the browser).
 - 🟡 Live-lab readiness indicator (Control tab): shows signing key, signed
   scopes, Splunk and WinRM status — what a REAL run needs (stays CLI).
+- ✅ **Real-run preflight & authorization (new, Control tab):** check whether a
+  scope is cleared for a REAL run — genuinely signed with the configured key,
+  in-window, Splunk+WinRM ready — and list the procedures it would run with the
+  guardrail (risk/port) decision, then get the exact CLI command. **Never fires
+  the lab** (`fired` is always false); firing stays in a terminal with the kill
+  switch + human confirmation. (`/api/run/preflight`, `runner.preflight_real`.)
 - ⬜ Approval workflow (draft → signed → approved → runnable) surfaced in the UI.
+  *(Deliberately the LAST item — per the operator.)*
 - ⬜ Per-user roles / who-can-sign (RBAC).
 
 ### 2. Emulation engine
@@ -119,14 +126,22 @@ improvising attacker.
 **Budget:** the test key is capped (~€100). The cost guards above bound spend;
 treat a key pasted into a chat as compromised and rotate it after testing.
 
-## Next up (recommended order)
+## Next up
 
-1. Approval workflow for drafts (draft → signed → approved → runnable) in the UI.
-2. External alerting (Slack/webhook) on the regression alerts already computed.
-3. Pause/resume + scheduling of live campaigns from the console.
-4. Usage/cost dashboard for the Claude agents.
-5. Gated REAL execution from the console (signed scope + explicit confirmation).
+Done 2026-12-21 (the "todas" tranche, operator-chosen): Usage/cost dashboard,
+campaign pause/resume/schedule (simulated), external alerting webhook (off by
+default), and real-run preflight & authorization (never fires the lab). 165
+tests green.
 
-Done this session (A/B/C/D tranche): ATT&CK matrix + per-technique drill-down,
+Remaining, in order:
+
+1. External email / kill-switch alerts (webhook is done).
+2. Rule versioning / library management in the console.
+3. Ticketing hand-off for confirmed gaps.
+4. Per-user roles / who-can-sign (RBAC).
+5. **Approval workflow for drafts (draft → signed → approved → runnable) —
+   deliberately LAST, per the operator.**
+
+Earlier this week (A/B/C/D tranche): ATT&CK matrix + per-technique drill-down,
 regression alerts + simulated campaigns, "propose next scope" agent, live-lab
-readiness indicator. 149 tests green.
+readiness indicator; console modular refactor + front-end split.

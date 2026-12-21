@@ -245,3 +245,81 @@ def reset_campaign(config: Config, campaign_id: str) -> dict:
         return _campaign_dict(st)
     finally:
         cs.close()
+
+
+# ---- REAL-run preflight & authorization (NEVER fires the lab) -------------
+#
+# By deliberate design the browser never fires real emulation. This endpoint
+# does all the GATING for a real run — verifies the scope is genuinely signed
+# and in-window with the configured key, checks lab readiness, and lists the
+# procedures that WOULD run with their guardrail decision — then returns the
+# exact CLI command. The actual `--real` run stays in a terminal, where the
+# kill switch and an explicit human confirmation remain in the loop.
+
+def preflight_real(config: Config, scope_path: str) -> dict:
+    """Authorize and plan a REAL run without executing anything. `fired` is
+    always False here; firing happens only in the CLI."""
+    from ..scope import Scope
+    from ..catalog import load_catalog
+
+    key = config.scope_signing_key
+    target = _resolve_scope_file(scope_path)
+    scope = Scope.load_yaml(str(target))
+
+    # Authorization: the scope must be signed with the configured key (NOT a
+    # draft, and not re-signed here) and currently in-window.
+    signed = bool(key) and scope.verify(key)
+    window_ok = scope.is_in_window()
+    lab = {
+        "signing_key": bool(key),
+        "splunk_configured": config.splunk.configured,
+        "winrm_configured": config.winrm.configured,
+    }
+
+    # Plan (no execution): which catalog procedures the scope admits, with the
+    # risk-ceiling decision the guardrail would apply.
+    catalog = load_catalog(settings.CATALOG_DIR)
+    planned = []
+    for proc, _h in catalog.values():
+        if not scope.allows_technique(proc.technique_id):
+            continue
+        risk_ok = scope.allows_risk(proc.risk)
+        port_ok = scope.allows_port(proc.port)
+        in_scope = risk_ok and port_ok
+        reasons = []
+        if not risk_ok:
+            reasons.append(f"risk R{int(proc.risk)} exceeds scope max R{int(scope.max_risk)}")
+        if not port_ok:
+            reasons.append(f"port {proc.port} not in allowed_ports")
+        planned.append({
+            "technique_id": proc.technique_id,
+            "procedure": proc.id,
+            "name": proc.name,
+            "risk": f"R{int(proc.risk)}",
+            "in_scope": in_scope,
+            "reason": "; ".join(reasons),
+        })
+    planned.sort(key=lambda p: (p["technique_id"], p["procedure"]))
+
+    blockers = []
+    if not signed:
+        blockers.append("scope is not signed with the configured key — sign it in the CLI first")
+    if not window_ok:
+        blockers.append("current time is outside the scope window")
+    if not lab["splunk_configured"]:
+        blockers.append("Splunk is not configured (AIDVERSARY_SPLUNK_HOST + token)")
+    if not lab["winrm_configured"]:
+        blockers.append("WinRM is not configured (AIDVERSARY_WINRM_USER + password)")
+    authorized = not blockers
+
+    return {
+        "ok": True, "mode": "preflight", "fired": False,
+        "exercise": scope.exercise, "client": scope.client,
+        "signed": signed, "window_ok": window_ok, "lab": lab,
+        "authorized": authorized, "blockers": blockers,
+        "planned": planned,
+        "in_scope_count": sum(1 for p in planned if p["in_scope"]),
+        "command": f"python -m aidversary.cli run --scope {target.name} --real --wait-min 75",
+        "note": ("The console never fires real lab actions. If authorized, run the command "
+                 "above in a terminal — the kill switch and your confirmation stay in the loop."),
+    }

@@ -437,6 +437,53 @@ def test_build_state_includes_alerting(tmp_path):
     assert st["alerting"]["configured"] is False
 
 
+# ---- REAL-run preflight (never fires) -----------------------------------
+
+def test_preflight_unsigned_draft_not_authorized(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "SCOPES_DIR", str(tmp_path))
+    _draft("pf", ["T1059.001"], ports=_FULL_PORTS, client="c")   # unsigned draft
+    cfg = _tmp_cfg(tmp_path)   # no splunk/winrm configured either
+    res = runner.preflight_real(cfg, "pf.yaml")
+    assert res["fired"] is False
+    assert res["authorized"] is False
+    assert res["signed"] is False
+    # blockers name the real reasons (unsigned + lab not ready)
+    joined = " ".join(res["blockers"]).lower()
+    assert "signed" in joined and "splunk" in joined and "winrm" in joined
+
+
+def test_preflight_authorized_when_signed_and_lab_ready(tmp_path, monkeypatch):
+    import dataclasses
+    from aidversary.scope import Scope
+    monkeypatch.setattr(settings, "SCOPES_DIR", str(tmp_path))
+    _draft("pfok", ["T1059.001"], ports=_FULL_PORTS, client="c")
+    # sign the draft on disk with the configured key, and widen the window
+    from datetime import datetime, timezone
+    key = "signing-key"
+    path = tmp_path / "pfok.yaml"
+    scope = Scope.load_yaml(str(path))
+    scope = dataclasses.replace(
+        scope,
+        window_start=datetime(2020, 1, 1, tzinfo=timezone.utc),
+        window_end=datetime(2099, 1, 1, tzinfo=timezone.utc),
+    ).sign(key)
+    scope.dump_yaml(str(path))   # signed scope on disk
+
+    cfg = dataclasses.replace(
+        _tmp_cfg(tmp_path),
+        scope_signing_key=key,
+        splunk=SplunkConfig(host="h", port=8089, token="t", verify=False,
+                            hec_url="", hec_token="", hec_index="aidversary"),
+        winrm=WinRMConfig(user="u", password="p", transport="ntlm", port=5985, scheme="http"),
+    )
+    res = runner.preflight_real(cfg, "pfok.yaml")
+    assert res["fired"] is False          # NEVER fires
+    assert res["signed"] is True and res["window_ok"] is True
+    assert res["authorized"] is True and res["blockers"] == []
+    assert res["in_scope_count"] >= 1
+    assert res["command"].endswith("--real --wait-min 75")
+
+
 def test_campaign_store_delete(tmp_path):
     from aidversary.orchestrator import CampaignStore, CampaignState
     from datetime import datetime, timezone

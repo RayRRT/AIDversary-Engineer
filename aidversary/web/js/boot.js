@@ -45,6 +45,7 @@ $("#act-high").onchange = drawActivity;
 $("#act-q").oninput = drawActivity;
 $("#camp-run").onclick = runCampaign;
 $("#camp-schedule").onclick = scheduleCampaign;
+$("#pf-run").onclick = runPreflight;
 window.copyCmd = copyCmd;   // for inline onclick handlers in generated markup
 
 load();

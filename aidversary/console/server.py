@@ -108,6 +108,11 @@ def make_handler(config: Config):
             if self.path in ("/api/alert/test", "/api/alert/regressions"):
                 self._guard(lambda: self._json(200, self._alert(self.path)), client_error=True)
                 return
+            if self.path == "/api/run/preflight":
+                # Authorize + plan a REAL run. Never fires the lab from the browser.
+                self._guard(lambda: self._json(200, runner.preflight_real(
+                    config, self._require_scope())), client_error=True)
+                return
             if self.path.startswith("/api/agent/"):
                 self._run_agent(self.path[len("/api/agent/"):])
                 return
