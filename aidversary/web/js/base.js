@@ -101,6 +101,7 @@ function render() {
   if (!CURRENT_CLIENT || !STATE.clients.find((c) => c.id === CURRENT_CLIENT)) {
     CURRENT_CLIENT = STATE.clients.length ? STATE.clients[0].id : null;
   }
+  renderAssess();
   renderOverview();
   renderAdversary();
   renderMatrix();

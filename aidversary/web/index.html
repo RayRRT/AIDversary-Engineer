@@ -15,7 +15,8 @@
 
     <div class="topbar">
       <div class="tabs">
-        <div class="tab active" data-view="overview">Overview</div>
+        <div class="tab active" data-view="assess">New assessment</div>
+        <div class="tab" data-view="overview">Overview</div>
         <div class="tab" data-view="adversary">Adversary</div>
         <div class="tab" data-view="matrix">Matrix</div>
         <div class="tab" data-view="build">Build</div>
@@ -40,8 +41,19 @@
     </aside>
 
     <main class="main">
+      <!-- NEW ASSESSMENT (guided wizard) -->
+      <section class="view active" id="view-assess">
+        <div class="page-h"><h1>New assessment</h1></div>
+        <p class="page-sub">Create an assessment for a client, step by step &mdash; hover any step or the
+          <span class="help">?</span> marks for what each thing means. Nothing touches the lab: you finish with an
+          <strong>unsigned draft</strong> you can try in <strong>simulation</strong>. Going to a real run stays in the CLI.</p>
+        <div id="wiz-steps" class="wiz-steps"></div>
+        <div class="card full" id="wiz-body"><div class="empty">loading&hellip;</div></div>
+        <div class="row" id="wiz-nav" style="margin-top:14px; justify-content:space-between"></div>
+      </section>
+
       <!-- OVERVIEW -->
-      <section class="view active" id="view-overview">
+      <section class="view" id="view-overview">
         <div class="page-h" style="justify-content:space-between; width:100%">
           <h1 id="ov-title">Overview</h1>
           <a class="btn ghost" id="report-link" href="/api/report" target="_blank" rel="noopener">Download report</a>
@@ -239,6 +251,7 @@
   <script src="/js/activity.js"></script>
   <script src="/js/control.js"></script>
   <script src="/js/trace.js"></script>
+  <script src="/js/assess.js"></script>
   <script src="/js/boot.js"></script>
 </body>
 </html>

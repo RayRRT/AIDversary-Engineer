@@ -15,6 +15,8 @@ document.addEventListener("click", (e) => {
   if (cc) { campaignControl(cc.dataset.campAction, cc.dataset.campId); return; }
   const al = e.target.closest("[data-alert-action]");
   if (al) { runAlert(al.dataset.alertAction); return; }
+  const wn = e.target.closest("[data-wiz-nav]");
+  if (wn) { wizGoto(WIZ.step + (wn.dataset.wizNav === "next" ? 1 : -1)); return; }
   if (e.target.closest("a")) return;   // let ATT&CK links through without toggling
   const mc = e.target.closest(".mcell");
   if (mc) { showTechnique(mc.dataset.tid); return; }

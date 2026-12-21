@@ -63,6 +63,7 @@ script per view, loaded in order by `index.html`. These are **classic scripts
 | File | Responsibility |
 |------|----------------|
 | `js/base.js` | shared state (`STATE`, `SOURCE`, …), helpers (`$`, `esc`, `kpi`, `fmtTtd`, `resultChip`, `attackUrl`, `prettyExercise`), `load`/`render`, sidebar, `switchView`. **Loaded first.** |
+| `js/assess.js` | **New assessment** wizard (default landing tab): guided 5-step flow (client → rules → techniques → review/create → try) with CSS hover tips; reuses `/api/engagement` + `/api/run` |
 | `js/overview.js` | Overview tab: KPIs, exercise cards, gap burndown SVG |
 | `js/adversary.js` | Adversary kill-chain board (lanes = tactics, cards = techniques) |
 | `js/matrix.js` | ATT&CK heatmap + per-technique drill-down |
