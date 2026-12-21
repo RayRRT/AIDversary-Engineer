@@ -391,6 +391,15 @@ def cmd_console_serve(args) -> int:
     return 0
 
 
+def cmd_console_hash(args) -> int:
+    """Print the sha256 of a password, for AIDVERSARY_CONSOLE_USERS / _PASSWORD_SHA256."""
+    import getpass
+    import hashlib
+    pw = args.password or getpass.getpass("password: ")
+    print(hashlib.sha256(pw.encode("utf-8")).hexdigest())
+    return 0
+
+
 def cmd_sync_export(args) -> int:
     """Runner side: export an exercise's measurements as a signed bundle (SaaS Model B)."""
     import json
@@ -862,6 +871,9 @@ def build_parser() -> argparse.ArgumentParser:
                          help="bind address (0.0.0.0 = reachable on the LAN)")
     c_serve.add_argument("--port", type=int, default=8008)
     c_serve.set_defaults(func=cmd_console_serve)
+    c_hash = consub.add_parser("hash-password", help="print sha256 of a password for console auth")
+    c_hash.add_argument("--password", help="password (omit to be prompted)")
+    c_hash.set_defaults(func=cmd_console_hash)
 
     # Runner<->cloud sync (SaaS Model B): runner exports a signed results bundle,
     # cloud imports it into the central store. See docs/saas-architecture.md.

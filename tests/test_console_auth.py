@@ -6,9 +6,12 @@ from __future__ import annotations
 
 import dataclasses
 
+import hashlib
+
 from aidversary.config import (
     Config,
     ConsoleAuthConfig,
+    ConsoleUser,
     LLMConfig,
     SplunkConfig,
     WinRMConfig,
@@ -17,16 +20,17 @@ from aidversary.config import (
 from aidversary.console import auth
 
 
-def _cfg(user="admin", password="s3cret", secret="cookie-secret", hours=12):
-    import hashlib
-    pwh = hashlib.sha256(password.encode()).hexdigest() if password else ""
+def _cfg(user="admin", password="s3cret", secret="cookie-secret", hours=12, tenant="*"):
+    users = ()
+    if user and password:
+        users = (ConsoleUser(user, hashlib.sha256(password.encode()).hexdigest(), tenant),)
     return Config(
         scope_signing_key="k", db_path=":memory:", trace_path="t.jsonl",
         splunk=SplunkConfig(host="", port=8089, token="", verify=False,
                             hec_url="", hec_token="", hec_index="aidversary"),
         winrm=WinRMConfig(user="", password="", transport="ntlm", port=5985, scheme="http"),
         llm=LLMConfig(),
-        console=ConsoleAuthConfig(user=user, password_sha256=pwh, secret=secret, session_hours=hours),
+        console=ConsoleAuthConfig(users=users, secret=secret, session_hours=hours),
     )
 
 
@@ -92,4 +96,17 @@ def test_load_config_hashes_plaintext_password(monkeypatch, tmp_path):
     cfg = load_config(str(tmp_path / "nope.env"))
     assert cfg.console.enabled is True
     assert auth.credentials_ok(cfg, "op", "hunter2") is True
-    assert auth.password_ok(cfg, "nope") is False
+    assert auth.password_ok(cfg, "op", "nope") is False
+    assert auth.is_admin(cfg, "op") is True          # single user defaults to admin
+
+
+def test_multi_user_rbac(monkeypatch, tmp_path):
+    h = hashlib.sha256(b"pw").hexdigest()
+    monkeypatch.setenv("AIDVERSARY_CONSOLE_USERS", f"boss:{h}:*, acme:{h}:acme-corp")
+    cfg = load_config(str(tmp_path / "nope.env"))
+    assert cfg.console.enabled is True
+    assert auth.credentials_ok(cfg, "boss", "pw") and auth.credentials_ok(cfg, "acme", "pw")
+    assert auth.is_admin(cfg, "boss") is True
+    assert auth.is_admin(cfg, "acme") is False
+    assert auth.tenant_of(cfg, "acme") == "acme-corp"
+    assert auth.tenant_of(cfg, "ghost") is None

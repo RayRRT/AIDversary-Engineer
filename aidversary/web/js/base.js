@@ -101,6 +101,7 @@ function render() {
   if (!CURRENT_CLIENT || !STATE.clients.find((c) => c.id === CURRENT_CLIENT)) {
     CURRENT_CLIENT = STATE.clients.length ? STATE.clients[0].id : null;
   }
+  applyViewer();
   renderAssess();
   renderOverview();
   renderAdversary();
@@ -128,6 +129,22 @@ function renderSidebar() {
     host.appendChild(el);
   });
   if (!STATE.clients.length) host.innerHTML = `<div class="empty">no data yet</div>`;
+}
+
+// ---- RBAC viewer: a tenant-scoped user only sees their Overview ------
+function applyViewer() {
+  const v = STATE.viewer || { is_admin: true };
+  const pill = $("#viewer-pill");
+  if (v.is_admin) {
+    $$(".tab").forEach((t) => { t.style.display = ""; });
+    if (pill) pill.style.display = "none";
+    return;
+  }
+  // tenant-scoped user: show only the Overview tab
+  $$(".tab").forEach((t) => { t.style.display = (t.dataset.view === "overview") ? "" : "none"; });
+  if (pill) { pill.style.display = ""; pill.textContent = "tenant: " + (v.tenant || "?"); }
+  const ov = document.querySelector('.tab[data-view="overview"]');
+  if (ov && !ov.classList.contains("active")) switchView("overview");
 }
 
 // ---- view switching -------------------------------------------------

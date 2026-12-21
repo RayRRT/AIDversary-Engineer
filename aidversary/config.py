@@ -142,14 +142,27 @@ class AlertingConfig:
 
 
 @dataclass(frozen=True)
-class ConsoleAuthConfig:
-    """Operator-console login. Disabled unless a user + password are configured;
-    then every request needs a signed session cookie. The console must not be
-    exposed to a network without this set (it fires no live-lab actions, but it
-    can author drafts, run simulations and trigger propose-agents)."""
+class ConsoleUser:
+    """A console login. ``tenant`` is the tenant this user is scoped to, or ``"*"``
+    for an admin who sees every tenant."""
 
-    user: str = ""
-    password_sha256: str = ""
+    name: str
+    password_sha256: str
+    tenant: str = "*"
+
+    @property
+    def is_admin(self) -> bool:
+        return self.tenant == "*"
+
+
+@dataclass(frozen=True)
+class ConsoleAuthConfig:
+    """Operator-console login + RBAC. Disabled unless at least one user is
+    configured; then every request needs a signed session cookie and each user
+    only sees their tenant (admins see all). The console must not be exposed to a
+    network without this set."""
+
+    users: tuple = ()          # tuple[ConsoleUser]
     secret: str = ""           # signs session cookies; falls back to the scope key
     session_hours: int = 12
     # Per-runner bearer tokens for the cloud ingest/pull API, each mapped to the
@@ -159,7 +172,13 @@ class ConsoleAuthConfig:
 
     @property
     def enabled(self) -> bool:
-        return bool(self.user and self.password_sha256)
+        return bool(self.users)
+
+    def user(self, name: str) -> "ConsoleUser | None":
+        for u in self.users:
+            if u.name == name:
+                return u
+        return None
 
     def tenant_for_token(self, token: str) -> str | None:
         if not token:
@@ -238,14 +257,28 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
 
 
 def _console_auth(env) -> ConsoleAuthConfig:
-    # Accept a plaintext password (hashed here) or a precomputed sha256 hex.
+    users: list[ConsoleUser] = []
+    # Single-user convenience: AIDVERSARY_CONSOLE_USER + PASSWORD (plaintext,
+    # hashed here) or PASSWORD_SHA256. Tenant from AIDVERSARY_CONSOLE_TENANT (default admin).
+    u = env("AIDVERSARY_CONSOLE_USER", "")
     pw = env("AIDVERSARY_CONSOLE_PASSWORD", "")
     pwh = env("AIDVERSARY_CONSOLE_PASSWORD_SHA256", "")
     if pw and not pwh:
         pwh = hashlib.sha256(pw.encode("utf-8")).hexdigest()
+    if u and pwh:
+        users.append(ConsoleUser(u, pwh.lower(), env("AIDVERSARY_CONSOLE_TENANT", "*") or "*"))
+    # Multi-user: AIDVERSARY_CONSOLE_USERS="name:sha256hex:tenant,..." ("*" = admin)
+    for item in env("AIDVERSARY_CONSOLE_USERS", "").split(","):
+        item = item.strip()
+        if not item or item.count(":") < 2:
+            continue
+        name, rest = item.split(":", 1)
+        pwhash, _, tenant = rest.partition(":")
+        name, pwhash, tenant = name.strip(), pwhash.strip().lower(), (tenant.strip() or "*")
+        if name and pwhash and not any(x.name == name for x in users):
+            users.append(ConsoleUser(name, pwhash, tenant))
     return ConsoleAuthConfig(
-        user=env("AIDVERSARY_CONSOLE_USER", ""),
-        password_sha256=pwh.lower(),
+        users=tuple(users),
         secret=env("AIDVERSARY_CONSOLE_SECRET", "") or env("AIDVERSARY_SCOPE_SIGNING_KEY", ""),
         session_hours=int(env("AIDVERSARY_CONSOLE_SESSION_HOURS", "12")),
         runner_tokens=_parse_runner_tokens(env("AIDVERSARY_RUNNER_TOKENS", "")),

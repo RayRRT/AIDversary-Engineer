@@ -15,9 +15,13 @@ from .measurement import tenant_exercises
 from .usage import usage_summary
 
 
-def build_state(config: Config, db_path: str | None = None) -> dict:
-    """Assemble the console state from a measurement store. ``db_path`` selects
-    the source: the production store (default) or the simulation store."""
+def build_state(config: Config, db_path: str | None = None, *,
+                tenant: str | None = None, is_admin: bool = True,
+                viewer: str | None = None) -> dict:
+    """Assemble the console state from a measurement store. ``db_path`` selects the
+    source (production default / simulation). RBAC: a non-admin (``is_admin`` False,
+    ``tenant`` set) gets ONLY their tenant's clients and no cross-tenant aggregates
+    — the admin-only tabs are nulled so one tenant can never see another's data."""
     db = db_path or config.db_path
     simulation = bool(db_path) and db_path != config.db_path
     store = Store(db)
@@ -25,6 +29,8 @@ def build_state(config: Config, db_path: str | None = None) -> dict:
         groups = tenant_exercises(db)
         clients = []
         for tenant_id, exercises in groups.items():
+            if not is_admin and tenant_id != tenant:
+                continue   # tenant-scoped user: only their own client
             ex_states = [s for s in (history_views.exercise_state(store, e) for e in exercises) if s]
             if not ex_states:
                 continue
@@ -35,11 +41,27 @@ def build_state(config: Config, db_path: str | None = None) -> dict:
             })
         trace_path = settings.sim_trace_path(config) if simulation else config.trace_path
         ok, detail = AuditTrace(trace_path).verify_chain()
+        viewer_block = {"user": viewer, "tenant": ("*" if is_admin else tenant), "is_admin": is_admin}
+        if not is_admin:
+            # Read-only tenant dashboard: clients only, no cross-tenant aggregates.
+            return {
+                "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ"),
+                "source": "simulation" if simulation else "production",
+                "trace": {"ok": bool(ok), "detail": "(hidden)"},
+                "clients": clients,
+                "viewer": viewer_block,
+                "adversaries": [], "matrix": [], "profiles": [], "scopes": [],
+                "catalog": [], "client_names": [], "activity": [], "campaigns": [],
+                "alerts": [], "llm": {"available": False, "models": []},
+                "usage": {}, "alerting": {"configured": False},
+                "lab": {},
+            }
         return {
             "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ"),
             "source": "simulation" if simulation else "production",
             "trace": {"ok": bool(ok), "detail": detail},
             "clients": clients,
+            "viewer": viewer_block,
             "adversaries": attack.adversaries(config, store, db),
             "matrix": attack.matrix(db, store),
             "profiles": catalog_view.profiles(),

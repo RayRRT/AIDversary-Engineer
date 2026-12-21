@@ -64,13 +64,20 @@ def make_handler(config: Config):
                 return True   # runner endpoints authenticate with a bearer token themselves
             if not auth.enabled(config):
                 return True
-            if self._current_user():
-                return True
-            if path.startswith("/api/"):
-                self._json(401, {"error": "authentication required"})
-            else:
-                self._serve_login()   # unauthenticated HTML -> the login page
-            return False
+            user = self._current_user()
+            if not user:
+                if path.startswith("/api/"):
+                    self._json(401, {"error": "authentication required"})
+                else:
+                    self._serve_login()   # unauthenticated HTML -> the login page
+                return False
+            # RBAC: a tenant-scoped (non-admin) user gets a read-only dashboard —
+            # only the tenant-filtered /api/state (+ static + logout). Every other
+            # API is admin-only, so one tenant can never see another's data.
+            if not auth.is_admin(config, user) and path.startswith("/api/") and path != "/api/state":
+                self._json(403, {"error": "forbidden: this account is scoped to its tenant dashboard"})
+                return False
+            return True
 
         # -- GET ----------------------------------------------------------
         def do_GET(self) -> None:
@@ -94,7 +101,11 @@ def make_handler(config: Config):
 
             if parsed.path == "/api/state":
                 db = settings.sim_db_path(config) if source == "simulation" else None
-                self._guard(lambda: self._json(200, build_state(config, db)))
+                user = self._current_user()
+                admin = auth.is_admin(config, user)
+                tenant = None if admin else auth.tenant_of(config, user)
+                self._guard(lambda: self._json(200, build_state(
+                    config, db, tenant=tenant, is_admin=admin, viewer=user)))
                 return
             if parsed.path == "/api/technique":
                 tid = (q.get("id", [""])[0]).strip()
@@ -324,7 +335,8 @@ def serve(config: Config, host: str = "0.0.0.0", port: int = 8008) -> None:
     if host in ("0.0.0.0", ""):
         print(f"  (reachable on the LAN at http://<this-host-ip>:{port}/)", flush=True)
     if auth.enabled(config):
-        print(f"  auth: ON (user '{config.console.user}', {config.console.session_hours}h sessions)", flush=True)
+        names = ", ".join(f"{u.name}{'' if u.is_admin else '→' + u.tenant}" for u in config.console.users)
+        print(f"  auth: ON ({len(config.console.users)} user(s): {names}; {config.console.session_hours}h sessions)", flush=True)
     else:
         print("  auth: OFF — anyone who can reach this port can use the console.", flush=True)
         if host in ("0.0.0.0", ""):

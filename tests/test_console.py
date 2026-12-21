@@ -437,6 +437,20 @@ def test_build_state_includes_alerting(tmp_path):
     assert st["alerting"]["configured"] is False
 
 
+def test_build_state_viewer_admin_default(tmp_path):
+    st = state.build_state(_tmp_cfg(tmp_path))
+    assert st["viewer"]["is_admin"] is True and st["viewer"]["tenant"] == "*"
+
+
+def test_build_state_rbac_non_admin_is_scoped(tmp_path):
+    st = state.build_state(_tmp_cfg(tmp_path), tenant="acme-corp", is_admin=False, viewer="acme")
+    assert st["viewer"] == {"user": "acme", "tenant": "acme-corp", "is_admin": False}
+    # no cross-tenant aggregates leak to a tenant-scoped user
+    assert st["matrix"] == [] and st["adversaries"] == [] and st["activity"] == []
+    assert st["scopes"] == [] and st["campaigns"] == [] and st["usage"] == {}
+    assert st["clients"] == []   # this tenant has no data in an empty store
+
+
 # ---- REAL-run preflight (never fires) -----------------------------------
 
 def test_preflight_unsigned_draft_not_authorized(tmp_path, monkeypatch):

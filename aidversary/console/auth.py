@@ -27,13 +27,32 @@ def _secret(config: Config) -> str:
     return config.console.secret or "aidv-insecure-dev-secret"
 
 
-def password_ok(config: Config, password: str) -> bool:
-    h = hashlib.sha256((password or "").encode("utf-8")).hexdigest()
-    return hmac.compare_digest(h, config.console.password_sha256 or "")
+def _hash(password: str) -> str:
+    return hashlib.sha256((password or "").encode("utf-8")).hexdigest()
+
+
+def password_ok(config: Config, user: str, password: str) -> bool:
+    rec = config.console.user(user)
+    if rec is None:
+        return False
+    return hmac.compare_digest(_hash(password), rec.password_sha256 or "")
 
 
 def credentials_ok(config: Config, user: str, password: str) -> bool:
-    return bool(user) and user == config.console.user and password_ok(config, password)
+    return bool(user) and password_ok(config, user, password)
+
+
+def tenant_of(config: Config, user: str | None) -> str | None:
+    """The tenant a logged-in user is scoped to ('*' = admin), or None if unknown."""
+    rec = config.console.user(user) if user else None
+    return rec.tenant if rec else None
+
+
+def is_admin(config: Config, user: str | None) -> bool:
+    """Admin = auth disabled (single operator) or a user whose tenant is '*'."""
+    if not enabled(config):
+        return True
+    return tenant_of(config, user) == "*"
 
 
 def make_token(config: Config, user: str, now: float | None = None) -> str:
