@@ -13,6 +13,8 @@ document.addEventListener("click", (e) => {
   if (ab) runAgent(ab.dataset.agent);
   const cc = e.target.closest("[data-camp-action]");
   if (cc) { campaignControl(cc.dataset.campAction, cc.dataset.campId); return; }
+  const al = e.target.closest("[data-alert-action]");
+  if (al) { runAlert(al.dataset.alertAction); return; }
   if (e.target.closest("a")) return;   // let ATT&CK links through without toggling
   const mc = e.target.closest(".mcell");
   if (mc) { showTechnique(mc.dataset.tid); return; }

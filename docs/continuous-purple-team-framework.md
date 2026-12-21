@@ -99,7 +99,12 @@ improvising attacker.
 - ⬜ Scheduled report delivery; signed report seals (commercial mode).
 
 ### 9. Integrations / notifications
-- ⬜ Alerting (Slack/email/webhook) on regression or kill-switch.
+- 🟡 **Alerting (new):** outbound Slack-compatible / generic-JSON webhook for the
+  regression alerts (`console/alerting.py`). **Disabled unless
+  `AIDVERSARY_ALERT_WEBHOOK_URL` is set** — the console never sends anything on
+  its own; sending is an explicit operator action ("Notify webhook" on the
+  Overview banner, "send test" in Control). Tested with an injected fake
+  transport (no network). Email + kill-switch alerts still ⬜.
 - ⬜ Ticketing hand-off for confirmed gaps.
 
 ## Enabling Claude for the agents

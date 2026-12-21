@@ -121,6 +121,25 @@ class LLMConfig:
 
 
 @dataclass(frozen=True)
+class AlertingConfig:
+    """Optional outbound webhook (Slack-compatible or generic JSON) for
+    regression / kill-switch notifications.
+
+    Disabled unless ``webhook_url`` is set — the console never sends anything
+    outside the environment on its own. Sending is always an explicit operator
+    action, to the operator's own endpoint.
+    """
+
+    webhook_url: str = ""
+    fmt: str = "slack"          # "slack" ({"text": ...}) or "generic" (full JSON)
+    timeout: float = 10.0
+
+    @property
+    def configured(self) -> bool:
+        return bool(self.webhook_url)
+
+
+@dataclass(frozen=True)
 class Config:
     scope_signing_key: str
     db_path: str
@@ -128,6 +147,7 @@ class Config:
     splunk: SplunkConfig
     winrm: WinRMConfig
     llm: LLMConfig = LLMConfig()
+    alerting: AlertingConfig = AlertingConfig()
 
 
 def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
@@ -175,5 +195,10 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
             price_in_per_mtok=float(env("AIDVERSARY_LLM_PRICE_IN", "0") or "0"),
             price_out_per_mtok=float(env("AIDVERSARY_LLM_PRICE_OUT", "0") or "0"),
             currency=env("AIDVERSARY_LLM_CURRENCY", "EUR"),
+        ),
+        alerting=AlertingConfig(
+            webhook_url=env("AIDVERSARY_ALERT_WEBHOOK_URL", ""),
+            fmt=env("AIDVERSARY_ALERT_FORMAT", "slack"),
+            timeout=float(env("AIDVERSARY_ALERT_TIMEOUT", "10") or "10"),
         ),
     )

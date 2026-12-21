@@ -9,6 +9,7 @@ from ..trace import AuditTrace
 from . import attack, catalog_view, history_views, settings
 from .activity import activity
 from .agent_api import llm_state
+from .alerting import alerting_state
 from .campaigns import campaigns
 from .measurement import tenant_exercises
 from .usage import usage_summary
@@ -50,6 +51,7 @@ def build_state(config: Config, db_path: str | None = None) -> dict:
             "alerts": history_views.alerts(db, store),
             "llm": llm_state(config),
             "usage": usage_summary(config),
+            "alerting": alerting_state(config),
             "lab": {
                 "splunk_configured": config.splunk.configured,
                 "winrm_configured": config.winrm.configured,

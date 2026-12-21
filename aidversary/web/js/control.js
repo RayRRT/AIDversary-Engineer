@@ -8,8 +8,12 @@
 
 function renderControl() {
   const lab = STATE.lab || {};
+  const al = STATE.alerting || { configured: false, format: "slack", target: "" };
   const ok = (b) => b ? `<span class="chip r-alerted">ready</span>` : `<span class="chip r-not_logged">missing</span>`;
   const signed = (STATE.scopes || []).filter((s) => s.signed).length;
+  const alertCell = al.configured
+    ? `<span class="chip r-alerted">${esc(al.format)} → ${esc(al.target)}</span>`
+    : `<span class="chip r-not_logged">off</span>`;
   $("#lab-readiness").innerHTML = `
     <h3>Live-lab readiness</h3>
     <p class="hint">What a REAL run needs. These stay in the CLI on purpose — the browser never fires live-lab actions.</p>
@@ -18,7 +22,9 @@ function renderControl() {
       <tr><td>Signed scopes available</td><td>${signed ? `<span class="chip r-alerted">${signed}</span>` : `<span class="chip r-not_logged">0</span>`}</td><td class="muted">sign a draft from Build via the CLI</td></tr>
       <tr><td>Splunk (SIEM)</td><td>${ok(lab.splunk_configured)}</td><td class="muted">AIDVERSARY_SPLUNK_HOST + token</td></tr>
       <tr><td>WinRM (execution)</td><td>${ok(lab.winrm_configured)}</td><td class="muted">AIDVERSARY_WINRM_USER + password</td></tr>
-    </tbody></table>`;
+      <tr><td>Alert webhook</td><td>${alertCell}</td><td class="muted">AIDVERSARY_ALERT_WEBHOOK_URL ${al.configured ? `&middot; <button class="btn ghost" data-alert-action="test">send test</button>` : "(off: regressions are not sent anywhere)"}</td></tr>
+    </tbody></table>
+    <div class="hint" id="alert-status" style="margin-top:8px"></div>`;
 
   const p = $("#profiles-out");
   p.innerHTML = STATE.profiles.length ? STATE.profiles.map((pr) => `
@@ -43,6 +49,31 @@ function renderControl() {
     ${cmd(`python -m aidversary.cli run --scope ${scopeExample} --real --wait-min 75`)}
     ${cmd(`python -m aidversary.cli detections deploy --technique T1057`)}
     ${cmd(`python -m aidversary.cli campaign run --scope ${scopeExample} --campaign-id c1 --cycles 3 --interval 300 --real`)}`;
+}
+
+// Outbound alerting (explicit operator action; disabled unless a webhook is set).
+// The status line appears in Control; the "Notify webhook" button lives on the
+// Overview regression banner. Both are gated on STATE.alerting.configured.
+async function runAlert(action) {
+  const path = action === "test" ? "/api/alert/test" : "/api/alert/regressions";
+  const s = $("#alert-status");
+  if (s) s.innerHTML = `<div class="empty">sending ${esc(action)}&hellip;</div>`;
+  toast("sending alert…");
+  try {
+    const r = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ source: SOURCE }),
+    });
+    const j = await r.json();
+    const msg = r.ok
+      ? `Alert sent to ${esc(j.target || "webhook")} (HTTP ${esc(j.status)}${j.count != null ? `, ${esc(j.count)} regression(s)` : ""}).`
+      : `error: ${esc(j.error || r.status)}`;
+    if (s) s.innerHTML = msg;
+    toast(r.ok ? "alert sent" : "alert failed");
+  } catch (err) {
+    if (s) s.innerHTML = `error: ${esc(err.message)}`;
+    toast("alert failed");
+  }
 }
 
 function cmd(text) {

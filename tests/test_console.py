@@ -365,6 +365,78 @@ def test_reset_campaign_returns_to_pending(tmp_path, monkeypatch):
     assert res["status"] == "pending" and res["cycles_done"] == 0 and res["max_cycles"] == 3
 
 
+def test_alerting_disabled_by_default(tmp_path):
+    from aidversary.console import alerting
+    cfg = _tmp_cfg(tmp_path)   # no webhook configured
+    assert alerting.alerting_state(cfg)["configured"] is False
+    with pytest.raises(alerting.AlertingNotConfigured):
+        alerting.send_test(cfg, transport=lambda *a: (200, "ok"))
+
+
+def test_alerting_sends_with_fake_transport(tmp_path):
+    from aidversary.config import AlertingConfig
+    from aidversary.console import alerting
+    import dataclasses
+
+    sent = {}
+
+    def fake(url, headers, body, timeout):
+        sent["url"] = url
+        sent["body"] = json.loads(body.decode())
+        return 200, "ok"
+
+    cfg = dataclasses.replace(
+        _tmp_cfg(tmp_path),
+        alerting=AlertingConfig(webhook_url="https://hooks.example/test", fmt="slack"),
+    )
+    state_ = alerting.alerting_state(cfg)
+    assert state_["configured"] is True and state_["target"] == "hooks.example"
+
+    alerts = [{"technique_id": "T1003", "before": "alerted", "after": "not_logged",
+               "exercise": "lab-phase1"}]
+    res = alerting.notify_regressions(cfg, alerts, transport=fake)
+    assert res["ok"] is True and res["status"] == 200 and res["count"] == 1
+    assert sent["url"] == "https://hooks.example/test"
+    assert "T1003" in sent["body"]["text"]       # slack body carries the summary
+    assert "alerts" not in sent["body"]          # slack format = text only
+
+
+def test_alerting_generic_format_includes_alerts(tmp_path):
+    from aidversary.config import AlertingConfig
+    from aidversary.console import alerting
+    import dataclasses
+    cfg = dataclasses.replace(
+        _tmp_cfg(tmp_path),
+        alerting=AlertingConfig(webhook_url="https://hooks.example/x", fmt="generic"),
+    )
+    captured = {}
+
+    def fake(url, headers, body, timeout):
+        captured.update(json.loads(body.decode()))
+        return 204, ""
+
+    alerting.notify_regressions(cfg, [{"technique_id": "T1005"}], transport=fake)
+    assert captured["source"] == "aidversary"
+    assert captured["alerts"][0]["technique_id"] == "T1005"
+
+
+def test_alerting_raises_on_http_error(tmp_path):
+    from aidversary.config import AlertingConfig
+    from aidversary.console import alerting
+    import dataclasses
+    cfg = dataclasses.replace(
+        _tmp_cfg(tmp_path),
+        alerting=AlertingConfig(webhook_url="https://hooks.example/x"),
+    )
+    with pytest.raises(alerting.AlertingError):
+        alerting.send_test(cfg, transport=lambda *a: (500, "boom"))
+
+
+def test_build_state_includes_alerting(tmp_path):
+    st = state.build_state(_tmp_cfg(tmp_path))
+    assert st["alerting"]["configured"] is False
+
+
 def test_campaign_store_delete(tmp_path):
     from aidversary.orchestrator import CampaignStore, CampaignState
     from datetime import datetime, timezone

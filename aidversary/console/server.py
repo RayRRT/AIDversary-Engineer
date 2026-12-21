@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from ..config import Config
-from . import attack, authoring, report, runner, settings
+from . import attack, authoring, history_views, report, runner, settings
 from .agent_api import AGENTS, agent_llm
 from .state import build_state
 
@@ -105,6 +105,9 @@ def make_handler(config: Config):
             if self.path == "/api/campaign/control":
                 self._guard(lambda: self._json(200, self._campaign_control()), client_error=True)
                 return
+            if self.path in ("/api/alert/test", "/api/alert/regressions"):
+                self._guard(lambda: self._json(200, self._alert(self.path)), client_error=True)
+                return
             if self.path.startswith("/api/agent/"):
                 self._run_agent(self.path[len("/api/agent/"):])
                 return
@@ -130,6 +133,25 @@ def make_handler(config: Config):
             if action == "reset":
                 return runner.reset_campaign(config, cid)
             raise ValueError(f"unknown action '{action}'")
+
+        def _alert(self, path: str) -> dict:
+            """Send a webhook alert. Explicit operator action; refused (clearly)
+            when no webhook is configured. Never fired automatically."""
+            from . import alerting
+            body = self._read_body()
+            try:
+                if path.endswith("/test"):
+                    return alerting.send_test(config)
+                db = settings.resolve_db(config, str(body.get("source", "")).strip())
+                from ..store import Store
+                store = Store(db)
+                try:
+                    alerts = history_views.alerts(db, store)
+                finally:
+                    store.close()
+                return alerting.notify_regressions(config, alerts)
+            except alerting.AlertingNotConfigured as exc:
+                raise ValueError(str(exc))
 
         def _require_scope(self) -> str:
             scope = str(self._read_body().get("scope", "")).strip()

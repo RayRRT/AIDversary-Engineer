@@ -22,10 +22,16 @@ function renderOverview() {
   $("#report-link").href = "/api/report" + (SOURCE === "simulation" ? "?source=simulation" : "");
 
   const alerts = STATE.alerts || [];
+  const al = STATE.alerting || { configured: false };
+  const notifyBtn = alerts.length
+    ? (al.configured
+        ? ` <button class="btn ghost" data-alert-action="regressions">Notify webhook</button>`
+        : ` <span class="muted" style="font-size:12px">(set AIDVERSARY_ALERT_WEBHOOK_URL to send these)</span>`)
+    : "";
   $("#ov-alerts").innerHTML = alerts.length
     ? `<div class="danger-note"><strong>&#9888; ${alerts.length} coverage regression(s) to review</strong>
         &mdash; a detection may have broken (covered &rarr; not covered, or measurable &rarr; error).
-        ${alerts.slice(0, 6).map((a) => `<span class="mono">${esc(a.technique_id)}</span> ${esc(a.before)}&rarr;${esc(a.after)} <span class="muted">(${esc(prettyExercise(a.exercise))})</span>`).join(" &middot; ")}${alerts.length > 6 ? " &hellip;" : ""}</div>`
+        ${alerts.slice(0, 6).map((a) => `<span class="mono">${esc(a.technique_id)}</span> ${esc(a.before)}&rarr;${esc(a.after)} <span class="muted">(${esc(prettyExercise(a.exercise))})</span>`).join(" &middot; ")}${alerts.length > 6 ? " &hellip;" : ""}${notifyBtn}</div>`
     : "";
 
   $("#ov-kpis").innerHTML = [
