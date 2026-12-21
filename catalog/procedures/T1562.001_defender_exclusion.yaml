@@ -1,17 +1,17 @@
-# T1562.001 - Impedir defensas: exclusion de Defender
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1562.001 - Impair defenses: Defender exclusion
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level-1 correlation.
 id: proc-defender-exclusion
 version: 1.0.0
 technique_id: T1562.001
 tactics: [defense-evasion]
-name: 'Impedir defensas: exclusion de Defender'
-description: 'Impedir defensas: exclusion de Defender (emulacion benigna, marcador en la linea de comandos).'
+name: 'Impair defenses: Defender exclusion'
+description: 'Impair defenses: Defender exclusion (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R3
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   powershell -Command "Write-Output aidversary-run:{marker}; Add-MpPreference -ExclusionPath C:\aidv_{marker}"
@@ -20,11 +20,11 @@ cleanup: |
   powershell -Command "Remove-MpPreference -ExclusionPath C:\aidv_{marker}"
 cleanup_verify: 'powershell -Command "(Get-MpPreference).ExclusionPath"'
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
   - 'evasion(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: Add-MpPreference'
+  - description: 'Process creation with the marker: Add-MpPreference'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'Add-MpPreference']
@@ -33,4 +33,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV Defender Exclusion Added'
     technique_id: T1562.001
-    description: 'Deteccion de Impedir defensas: exclusion de Defender.'
+    description: 'Detection of Impair defenses: Defender exclusion.'

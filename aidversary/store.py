@@ -263,7 +263,7 @@ class Store:
             out.append({
                 "host": row["host"], "technique_id": row["technique_id"],
                 "started_at": row["started_at"], "result": row["result"],
-                "alerted": row["result"] in ("alertado", "bloqueado"),
+                "alerted": row["result"] in ("alerted", "blocked"),
                 "rule": hit["rule"] if hit else "",
                 "severity": hit["severity"] if hit else "",
                 "ttd": row["ttd"],

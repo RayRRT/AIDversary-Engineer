@@ -20,21 +20,21 @@ def _kind(hist, tech):
 
 def test_closure_is_detected():
     h = History.from_rows("ex", [
-        _row("T1016", "registrado", "2026-01-01T10:00:00+00:00"),
-        _row("T1016", "alertado", "2026-01-02T10:00:00+00:00", ttd=89.0),
+        _row("T1016", "logged", "2026-01-01T10:00:00+00:00"),
+        _row("T1016", "alerted", "2026-01-02T10:00:00+00:00", ttd=89.0),
     ])
-    assert _kind(h, "T1016") is TransitionKind.CIERRE
+    assert _kind(h, "T1016") is TransitionKind.CLOSURE
     assert [t.technique_id for t in h.closures()] == ["T1016"]
     assert h.closures()[0].ttd == 89.0
 
 
 def test_coverage_loss_is_review_not_regression():
-    # alertado -> registrado: could be a measurement correction, NOT claimed as a regression.
+    # alerted -> logged: could be a measurement correction, NOT claimed as a regression.
     h = History.from_rows("ex", [
-        _row("T1082", "alertado", "2026-01-01T10:00:00+00:00"),
-        _row("T1082", "registrado", "2026-01-02T10:00:00+00:00"),
+        _row("T1082", "alerted", "2026-01-01T10:00:00+00:00"),
+        _row("T1082", "logged", "2026-01-02T10:00:00+00:00"),
     ])
-    assert _kind(h, "T1082") is TransitionKind.REVISAR
+    assert _kind(h, "T1082") is TransitionKind.REVIEW
     assert not h.closures()
     assert [t.technique_id for t in h.to_review()] == ["T1082"]
 
@@ -43,47 +43,47 @@ def test_error_to_measurable_is_repaired():
     h = History.from_rows("ex", [
         _row("T1555", "error", "2026-01-01T10:00:00+00:00"),
         _row("T1555", "error", "2026-01-02T10:00:00+00:00"),
-        _row("T1555", "registrado", "2026-01-03T10:00:00+00:00"),
+        _row("T1555", "logged", "2026-01-03T10:00:00+00:00"),
     ])
-    # error==error is not a transition; error->registrado is repaired.
+    # error==error is not a transition; error->logged is repaired.
     kinds = [t.kind for t in h.transitions()]
-    assert kinds == [TransitionKind.REPARADO]
+    assert kinds == [TransitionKind.REPAIRED]
 
 
 def test_measurable_to_error_is_break():
     h = History.from_rows("ex", [
-        _row("T1003", "alertado", "2026-01-01T10:00:00+00:00"),
+        _row("T1003", "alerted", "2026-01-01T10:00:00+00:00"),
         _row("T1003", "error", "2026-01-02T10:00:00+00:00"),
     ])
-    # alertado(covered) -> error(does not count): the loss of coverage wins.
-    assert _kind(h, "T1003") is TransitionKind.REVISAR
+    # alerted(covered) -> error(does not count): the loss of coverage wins.
+    assert _kind(h, "T1003") is TransitionKind.REVIEW
 
 
 def test_no_transition_when_result_unchanged():
     h = History.from_rows("ex", [
-        _row("T1083", "registrado", "2026-01-01T10:00:00+00:00"),
-        _row("T1083", "registrado", "2026-01-02T10:00:00+00:00"),
+        _row("T1083", "logged", "2026-01-01T10:00:00+00:00"),
+        _row("T1083", "logged", "2026-01-02T10:00:00+00:00"),
     ])
     assert h.transitions() == []
 
 
 def test_current_cells_takes_latest():
     h = History.from_rows("ex", [
-        _row("T1016", "registrado", "2026-01-01T10:00:00+00:00"),
-        _row("T1016", "alertado", "2026-01-02T10:00:00+00:00"),
+        _row("T1016", "logged", "2026-01-01T10:00:00+00:00"),
+        _row("T1016", "alerted", "2026-01-02T10:00:00+00:00"),
     ])
     cur = h.current_cells()
     assert len(cur) == 1
-    assert cur[0].result.value == "alertado"
+    assert cur[0].result.value == "alerted"
     assert cur[0].covered
 
 
 def test_snapshots_track_gap_burndown():
     h = History.from_rows("ex", [
-        _row("T1016", "registrado", "2026-01-01T10:00:00+00:00"),
-        _row("T1057", "registrado", "2026-01-01T10:00:00+00:00"),
-        _row("T1016", "alertado", "2026-01-02T10:00:00+00:00"),
-        _row("T1057", "alertado", "2026-01-03T10:00:00+00:00"),
+        _row("T1016", "logged", "2026-01-01T10:00:00+00:00"),
+        _row("T1057", "logged", "2026-01-01T10:00:00+00:00"),
+        _row("T1016", "alerted", "2026-01-02T10:00:00+00:00"),
+        _row("T1057", "alerted", "2026-01-03T10:00:00+00:00"),
     ])
     pts = h.snapshots()
     assert len(pts) == 3                      # three distinct instants
@@ -96,7 +96,7 @@ def test_snapshots_track_gap_burndown():
 def test_error_results_do_not_count_in_snapshot():
     h = History.from_rows("ex", [
         _row("T1555", "error", "2026-01-01T10:00:00+00:00"),
-        _row("T1016", "alertado", "2026-01-01T10:00:00+00:00"),
+        _row("T1016", "alerted", "2026-01-01T10:00:00+00:00"),
     ])
     pts = h.snapshots()
     # only T1016 counts; the error does not enter the total.
@@ -106,8 +106,8 @@ def test_error_results_do_not_count_in_snapshot():
 
 def test_same_timestamp_groups_into_one_point():
     h = History.from_rows("ex", [
-        _row("T1016", "alertado", "2026-01-01T10:00:00+00:00"),
-        _row("T1057", "registrado", "2026-01-01T10:00:00+00:00"),
+        _row("T1016", "alerted", "2026-01-01T10:00:00+00:00"),
+        _row("T1057", "logged", "2026-01-01T10:00:00+00:00"),
     ])
     pts = h.snapshots()
     assert len(pts) == 1

@@ -91,12 +91,33 @@ class WinRMConfig:
 
 
 @dataclass(frozen=True)
+class LLMConfig:
+    """Optional Claude backing for the propose-only agent layer.
+
+    The deterministic core never reads this. Empty ``api_key`` => the console
+    simply uses the deterministic agents. Cost guards live here so an unattended
+    run cannot overspend.
+    """
+
+    api_key: str = ""
+    model: str = "claude-haiku-5-5"   # cheap default; the operator may pick a bigger one
+    max_tokens: int = 800
+    max_calls: int = 40               # per server process
+    base_url: str = "https://api.anthropic.com/v1/messages"
+
+    @property
+    def available(self) -> bool:
+        return bool(self.api_key)
+
+
+@dataclass(frozen=True)
 class Config:
     scope_signing_key: str
     db_path: str
     trace_path: str
     splunk: SplunkConfig
     winrm: WinRMConfig
+    llm: LLMConfig = LLMConfig()
 
 
 def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
@@ -134,5 +155,12 @@ def load_config(dotenv_path: str | os.PathLike = ".env") -> Config:
             transport=env("AIDVERSARY_WINRM_TRANSPORT", "ntlm"),
             port=int(env("AIDVERSARY_WINRM_PORT", "5985")),
             scheme=env("AIDVERSARY_WINRM_SCHEME", "http"),
+        ),
+        llm=LLMConfig(
+            api_key=env("ANTHROPIC_API_KEY", ""),
+            model=env("AIDVERSARY_LLM_MODEL", "claude-haiku-5-5"),
+            max_tokens=int(env("AIDVERSARY_LLM_MAX_TOKENS", "800")),
+            max_calls=int(env("AIDVERSARY_LLM_MAX_CALLS", "40")),
+            base_url=env("AIDVERSARY_LLM_BASE_URL", "https://api.anthropic.com/v1/messages"),
         ),
     )

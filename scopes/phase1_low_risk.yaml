@@ -1,0 +1,46 @@
+# Phase 1 VALIDATION scope - LOW RISK ONLY (R1), NO Kerberoasting.
+# Double deterministic barrier: the planner does not offer R>1 and the guardrail
+# rejects it. Sign it with:
+#   python -m aidversary.cli scope sign scopes/phase1_low_risk.yaml -o scopes/phase1_low_risk.signed.yaml
+client: evilcorp
+exercise: lab-phase1-low-risk
+
+allowed_cidrs:
+  - 192.168.1.0/24
+allowed_hosts:
+  - evildev
+  - evildc1
+excluded_hosts: []
+
+# WinRM (5985/5986), SIEM API (8089) and LDAP (389) for discovery.
+# Kerberos (88) is left OUT on purpose: this round does no Kerberoasting.
+allowed_ports: [5985, 5986, 8089, 389]
+
+window_start: "2026-01-01T00:00:00+00:00"
+window_end: "2027-12-31T23:59:59+00:00"
+
+# Exercise box: the four R1 techniques. T1558.003 is NOT included.
+allowed_techniques:
+  - T1059.001   # PowerShell (benign execution)
+  - T1087.002   # Domain account enumeration
+  - T1069.002   # Domain group enumeration
+  - T1018       # Remote system discovery
+
+# Maximum authorized risk in this round: R1 (low).
+max_risk: R1
+
+siem_sources:
+  - splunk
+
+kill_switch_authority:
+  - ray
+  - on-call-operator
+
+# Assumed breach: access to evildev and a domain credential.
+seeded_facts:
+  - initial_access(evildev)
+  - credential(evilcorp, jdoe)
+
+approved_by: ray
+approved_at: "2026-01-01T00:00:00+00:00"
+signature: ""

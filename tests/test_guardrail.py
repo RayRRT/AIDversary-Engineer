@@ -20,7 +20,7 @@ def test_allows_in_scope(scope, signing_key):
 
 
 def test_denies_host_out_of_scope(scope, signing_key):
-    action = Action(technique_id="T1087.002", risk=RiskLevel.R1, host="otro", port=389)
+    action = Action(technique_id="T1087.002", risk=RiskLevel.R1, host="other", port=389)
     d = evaluate(action, scope, signing_key=signing_key)
     assert d.denied and "out of scope" in d.reason
 

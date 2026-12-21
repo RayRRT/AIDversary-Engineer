@@ -17,20 +17,20 @@ from datetime import datetime, timezone
 from .coverage import CoverageReport
 
 _STATUS_COLOR = {
-    "cubierto": "#1a7f37",
-    "expirado": "#9a6700",
-    "descubierto": "#cf222e",
-    "no_medido": "#6e7781",
+    "covered": "#1a7f37",
+    "expired": "#9a6700",
+    "uncovered": "#cf222e",
+    "not_measured": "#6e7781",
 }
 
 _RESULT_COLOR = {
-    "bloqueado": "#1a7f37",
-    "alertado": "#1a7f37",
-    "detectado": "#9a6700",
-    "registrado": "#bc4c00",
-    "no_registrado": "#cf222e",
+    "blocked": "#1a7f37",
+    "alerted": "#1a7f37",
+    "detected": "#9a6700",
+    "logged": "#bc4c00",
+    "not_logged": "#cf222e",
     "error": "#6e7781",
-    "no_medido": "#6e7781",
+    "not_measured": "#6e7781",
 }
 
 

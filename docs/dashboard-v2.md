@@ -1,68 +1,68 @@
-# Dashboard v2 — la evolución, no solo la foto
+# Dashboard v2 -- the evolution, not just the snapshot
 
-El **dashboard v1** (`report html`, `aidversary/dashboard.py`) responde *"¿cómo
-estoy ahora en este ejercicio?"*: una foto fija de la cobertura de un ejercicio.
+The **v1 dashboard** (`report html`, `aidversary/dashboard.py`) answers *"where do I
+stand now in this exercise?"*: a fixed snapshot of an exercise's coverage.
 
-El **dashboard v2** (`report dashboard`, `aidversary/dashboard_v2.py`) responde
-*"¿cómo he llegado hasta aquí, en todo?"*. Agrega **todos** los ejercicios del
-almacén y muestra la **película**:
+The **v2 dashboard** (`report dashboard`, `aidversary/dashboard_v2.py`) answers
+*"how did I get here, across everything?"*. It aggregates **all** the exercises in
+the store and shows the **movie**:
 
-- **KPIs globales**: celdas medidas, cubiertas por comportamiento, gaps reales,
-  cobertura vigente, TTD mediana y nº de cierres del bucle.
-- **Cierres del bucle**: las transiciones inequívocas `gap → cubierto`, con su
-  antes/después y TTD. Es la prueba del lazo `emular → medir → desplegar →
-  re-medir` funcionando.
-- **Para revisar**: los cambios a peor (`cubierto → no cubierto`), marcados para
-  un humano — nunca afirmados como regresión (ver abajo).
-- **Burndown por ejercicio**: cuántas técnicas estaban cubiertas / en gap en cada
-  instante de medición (SVG, sin JS).
+- **Global KPIs**: measured cells, behavior-covered, real gaps, current coverage,
+  median TTD, and number of loop closures.
+- **Loop closures**: the unambiguous `gap -> covered` transitions, with their
+  before/after and TTD. It is the proof of the `emulate -> measure -> deploy ->
+  re-measure` loop working.
+- **To review**: the changes for the worse (`covered -> uncovered`), flagged for a
+  human -- never asserted as a regression (see below).
+- **Burndown per exercise**: how many techniques were covered / in a gap at each
+  measurement instant (SVG, no JS).
 
 ```
 python -m aidversary.cli report dashboard -o reports/dashboard_v2.html
-# o limitar:  --exercise lab-fase2-r1 --exercise lab-fase2-smoke-t1057
+# or limit:  --exercise lab-phase2-r1 --exercise lab-phase2-smoke-t1057
 ```
 
-## De dónde salen los datos
+## Where the data comes from
 
-Todo se deriva del almacén, **nada se escribe a mano**. Cada run puntuado es una
-medición fechada (`runs.ended_at`) con su resultado y TTD. `Store.measurements()`
-devuelve esa historia completa; `history.History` la convierte en un modelo puro
-(sin sqlite, sin HTML) del que salen `snapshots()`, `transitions()`, `closures()`
-y `current_cells()`. El renderer solo dibuja.
+Everything is derived from the store, **nothing is written by hand**. Each scored
+run is a dated measurement (`runs.ended_at`) with its result and TTD.
+`Store.measurements()` returns that full history; `history.History` turns it into a
+pure model (no sqlite, no HTML) that yields `snapshots()`, `transitions()`,
+`closures()` and `current_cells()`. The renderer only draws.
 
-Mismo contrato que v1: un único HTML autocontenido, CSS en línea, sin servidor,
-sin red, sin JS, sin dependencias. Determinista salvo la marca de generación.
+Same contract as v1: a single self-contained HTML, inline CSS, no server, no
+network, no JS, no dependencies. Deterministic except for the generation timestamp.
 
-## La parte honesta: no mentir sobre las transiciones
+## The honest part: do not lie about transitions
 
-La historia real reveló tres clases de cambio, y mezclarlas sería mentir:
+The real history revealed three kinds of change, and mixing them would be lying:
 
-| Antes → Después            | Clase              | Significado |
-|----------------------------|--------------------|-------------|
-| `registrado → alertado`    | **CIERRE**         | Gap cerrado (regla desplegada, o espera suficiente). El win. |
-| `alertado → registrado`    | **REVISAR**        | Cobertura perdida. ¿Regresión real o **corrección de medición**? El sistema no lo sabe. |
-| `error → registrado/…`     | **REPARADO**       | Antes fallaba la ejecución; ahora es medible. |
-| `alertado/… → error`       | **REVISAR**        | Se rompió la medición. |
+| Before -> After         | Kind         | Meaning |
+|-------------------------|--------------|---------|
+| `logged -> alerted`     | **CLOSURE**  | Gap closed (rule deployed, or enough wait). The win. |
+| `alerted -> logged`     | **REVIEW**   | Coverage lost. Real regression or **measurement correction**? The system does not know. |
+| `error -> logged/...`   | **REPAIRED** | Execution used to fail; now it is measurable. |
+| `alerted/... -> error`  | **REVIEW**   | The measurement broke. |
 
-El caso crítico es `alertado → registrado`. En el baseline real, seis técnicas
-(T1007, T1012, T1033, T1049, T1082, T1135) lo muestran — **no son regresiones**:
-la primera medición usó `--wait-min 25` y contó falsos positivos del wrapper como
-"alertado"; la re-línea-base honesta (`--wait-min 75`) los corrigió a
-`registrado`. Un burndown ingenuo mostraría "la cobertura empeora" y mentiría.
+The critical case is `alerted -> logged`. In the real baseline, six techniques
+(T1007, T1012, T1033, T1049, T1082, T1135) show it -- **they are not regressions**:
+the first measurement used `--wait-min 25` and counted wrapper false positives as
+"alerted"; the honest re-baseline (`--wait-min 75`) corrected them to `logged`. A
+naive burndown would show "coverage is getting worse" and would lie.
 
-Por eso el sistema **clasifica, no afirma**: un cambio a peor va a "Para revisar"
-con una nota explícita de que puede ser corrección de medición, y lo decide un
-humano. Es la misma disciplina del resto del proyecto: *el código juzga lo que
-puede verificar; lo ambiguo se expone, no se inventa.*
+That is why the system **classifies, does not assert**: a change for the worse goes
+to "To review" with an explicit note that it may be a measurement correction, and a
+human decides. It is the same discipline as the rest of the project: *the code
+judges what it can verify; the ambiguous is exposed, not invented.*
 
-### Nota sobre el burndown
+### A note on the burndown
 
-El burndown es **operativo**: no aplica caducidad (TTL). Toda medición estaba
-vigente cuando se hizo; la caducidad es un asunto del estado **actual** (eso lo
-cubre v1 y los KPIs de "cobertura vigente"), no de la historia.
+The burndown is **operational**: it does not apply expiry (TTL). Every measurement
+was current when it was taken; expiry is a matter of the **current** state (v1 and
+the "current coverage" KPIs cover that), not of history.
 
-## Lo que todavía no es
+## What it is not yet
 
-Con pocos snapshots por ejercicio, el burndown es un "antes/después", no una
-curva larga. Crece solo: cada campaña o re-línea-base añade un punto real. No
-hay datos sintéticos ni rellenos.
+With few snapshots per exercise, the burndown is a "before/after", not a long
+curve. It grows on its own: each campaign or re-baseline adds a real point. There
+is no synthetic or filler data.

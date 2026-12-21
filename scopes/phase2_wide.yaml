@@ -1,0 +1,42 @@
+# PHASE 2 scope - expanded catalog (~32 techniques) in the owned lab.
+# Full benign emulation chain: execution -> discovery -> persistence
+# -> elevation -> credential access -> lateral movement -> collection -> C2/exfil.
+# Authorized by Ray in his lab (evilcorp.net). Everything reversible and with cleanup.
+client: evilcorp
+exercise: lab-phase2-wide
+
+allowed_cidrs:
+  - 192.168.1.0/24
+allowed_hosts:
+  - evildev
+  - evildc1
+excluded_hosts: []
+
+# WinRM (5985/5986), SIEM (8089), LDAP (389), Kerberos (88), SMB (445), DNS (53),
+# HTTP (80) for the benign lateral, C2 and exfiltration procedures.
+allowed_ports: [53, 80, 88, 389, 445, 5985, 5986, 8089]
+
+window_start: "2026-01-01T00:00:00+00:00"
+window_end: "2027-12-31T23:59:59+00:00"
+
+# Empty = any technique from the exercise catalog (the 'box' is set by the risk).
+allowed_techniques: []
+
+# Maximum authorized risk: R3 (credential access, lateral, C2). No R4.
+max_risk: R3
+
+siem_sources:
+  - splunk
+
+kill_switch_authority:
+  - ray
+  - on-call-operator
+
+# Assumed breach: access to evildev and a domain credential.
+seeded_facts:
+  - initial_access(evildev)
+  - credential(evilcorp, jdoe)
+
+approved_by: ray
+approved_at: "2026-12-19T00:00:00+00:00"
+signature: ""

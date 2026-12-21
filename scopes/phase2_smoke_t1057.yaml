@@ -1,0 +1,38 @@
+# PHASE 2 smoke test: a single R1 technique (process discovery) to
+# validate the live pipeline (marker -> WinRM -> Splunk -> scoring) with a
+# NEW procedure from the catalog. Authorized by Ray in his lab.
+client: evilcorp
+exercise: lab-phase2-smoke-t1057
+
+allowed_cidrs:
+  - 192.168.1.0/24
+allowed_hosts:
+  - evildev
+excluded_hosts: []
+
+allowed_ports: [5985, 5986, 8089]
+
+window_start: "2026-01-01T00:00:00+00:00"
+window_end: "2027-12-31T23:59:59+00:00"
+
+# Process discovery only.
+allowed_techniques:
+  - T1057
+
+max_risk: R1
+
+siem_sources:
+  - splunk
+
+kill_switch_authority:
+  - ray
+
+# We seed execution directly to avoid needing the PowerShell proc.
+seeded_facts:
+  - initial_access(evildev)
+  - execution(evildev, jdoe)
+  - credential(evilcorp, jdoe)
+
+approved_by: ray
+approved_at: "2026-12-20T00:00:00+00:00"
+signature: ""

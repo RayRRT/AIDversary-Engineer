@@ -15,7 +15,7 @@ from aidversary.siem.simulated import SimulatedSiem
 from aidversary.store import Store
 from aidversary.trace import AuditTrace
 
-KEY = "clave-de-prueba-solo-para-tests"
+KEY = "test-only-signing-key"
 
 
 def _loop(scope, tmp_path, kill=None):
@@ -37,11 +37,11 @@ def test_full_loop_produces_five_results(scope, tmp_path):
     by_tech = {r.technique_id: r.result for r in result.reports}
     assert len(result.reports) == 5
     # Expected results according to the simulated outcome profile.
-    assert by_tech["T1059.001"] == "alertado"
-    assert by_tech["T1087.002"] == "registrado"
-    assert by_tech["T1069.002"] == "registrado"
-    assert by_tech["T1018"] == "no_registrado"
-    assert by_tech["T1558.003"] == "alertado"
+    assert by_tech["T1059.001"] == "alerted"
+    assert by_tech["T1087.002"] == "logged"
+    assert by_tech["T1069.002"] == "logged"
+    assert by_tech["T1018"] == "not_logged"
+    assert by_tech["T1558.003"] == "alerted"
     ok, detail = trace.verify_chain()
     assert ok, detail
 

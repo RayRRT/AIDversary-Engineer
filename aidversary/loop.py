@@ -67,7 +67,7 @@ class EmulationLoop:
         default_user: str,
         wait_min_seconds: float = 0.0,
         wait_max_seconds: float = 900.0,
-        campaign: str = "validacion-fase1",
+        campaign: str = "validation-phase1",
         method_rule_names: frozenset[str] = frozenset(),
     ) -> None:
         # Method rules (delivery mechanism): the scorer does not count them as
@@ -114,7 +114,7 @@ class EmulationLoop:
         state = PlannerState.from_scope(self.scope)
         dirty: set[str] = set()
 
-        self._trace("sistema", "exercise_start", {
+        self._trace("system", "exercise_start", {
             "client": self.scope.client, "campaign": self.campaign,
             "max_risk": int(self.scope.max_risk),
             "catalog_size": len(self.procs),
@@ -124,7 +124,7 @@ class EmulationLoop:
         try:
             for _ in range(max_steps):
                 # Step 1: Select.
-                self._check_kill_switch("seleccionar")
+                self._check_kill_switch("select")
                 proc = self.planner.select_next(state)
                 if proc is None:
                     break
@@ -135,7 +135,7 @@ class EmulationLoop:
             result.stopped_by_kill_switch = True
 
         result.dirty_hosts = sorted(dirty)
-        self._trace("sistema", "exercise_end", {
+        self._trace("system", "exercise_end", {
             "runs": len(result.reports),
             "stopped_by_kill_switch": result.stopped_by_kill_switch,
             "dirty_hosts": result.dirty_hosts,
@@ -157,13 +157,13 @@ class EmulationLoop:
         )
 
         # Step 2: Pre-flight. Guardrail (action proxy layer + re-check).
-        self._check_kill_switch("pre-vuelo")
+        self._check_kill_switch("preflight")
         action = Action.from_procedure(proc, host, host_ip, layer="action_proxy")
         decision = evaluate(
             action, self.scope, signing_key=self.signing_key,
             kill_switch=self.kill_switch, state=state.frozen(), procedure=proc,
         )
-        self._trace("guardarrail", "guardrail_decision", {
+        self._trace("guardrail", "guardrail_decision", {
             "verdict": decision.verdict.value, "reason": decision.reason,
             "procedure": proc.ref, "technique": proc.technique_id,
             "risk": int(proc.risk), "host": host, "layer": action.layer,
@@ -172,14 +172,18 @@ class EmulationLoop:
         if decision.denied:
             run.status = "preflight_denied"
             self.store.save_run(run)
+            # A static-policy denial will not change on retry: record it so the
+            # planner stops re-offering this procedure and moves on to others
+            # (otherwise a persistently-denied step spins up to max_steps).
+            state.record_failure(proc)
             return RunReport(
                 run_id=marker, procedure_ref=proc.ref, technique_id=proc.technique_id,
-                host=host, result="rechazado", explanation=decision.reason,
+                host=host, result="denied", explanation=decision.reason,
                 time_to_detection_seconds=None, denied=True, denial_reason=decision.reason,
             )
 
         # Step 3: Execute.
-        self._check_kill_switch("ejecutar")
+        self._check_kill_switch("execute")
         exec_result = self.executor.run(proc, host, marker, self.default_user)
         run.command = exec_result.command
         run.exit_code = exec_result.exit_code
@@ -190,7 +194,7 @@ class EmulationLoop:
         run.clock_offset_seconds = exec_result.clock_offset_seconds
         run.status = "error" if exec_result.failed else "executed"
         self.store.save_run(run)
-        self._trace("ejecutor", "execute", {
+        self._trace("executor", "execute", {
             "procedure": proc.ref, "host": host, "exit_code": exec_result.exit_code,
             "blocked": exec_result.blocked, "error": exec_result.error,
             "marker": marker,
@@ -202,13 +206,13 @@ class EmulationLoop:
             dirty.add(host)
             run.status = "dirty"
             self.store.save_run(run)
-            self._trace("ejecutor", "cleanup_failed",
+            self._trace("executor", "cleanup_failed",
                         {"procedure": proc.ref, "host": host, "error": clean.error},
                         priority="high")
         else:
             run.status = "cleaned"
             self.store.save_run(run)
-            self._trace("ejecutor", "cleanup_ok", {"procedure": proc.ref, "host": host})
+            self._trace("executor", "cleanup_ok", {"procedure": proc.ref, "host": host})
 
         # Step 5: Wait (adaptive wait calibrated with the ingest lag).
         lag = self.siem.ingest_lag(proc.telemetry[0].logsource if proc.telemetry else "main")
@@ -232,7 +236,7 @@ class EmulationLoop:
                 and proc.expected_detections:
             # Telemetry arrived but it did not alert: would a KNOWN rule match
             # our activity? We test the REAL rule by its name, not the telemetry
-            # query (that would give a false 'detectado').
+            # query (that would give a false 'detected').
             for det in proc.expected_detections:
                 try:
                     rule_matches += self.siem.test_detection(
@@ -266,7 +270,7 @@ class EmulationLoop:
         else:
             state.record_failure(proc)
 
-        self._trace("puntuacion", "score", {
+        self._trace("scoring", "score", {
             "procedure": proc.ref, "result": scoring.result.value,
             "ttd_s": scoring.time_to_detection_seconds,
             "rubric": scoring.rubric_version,
@@ -303,13 +307,13 @@ class EmulationLoop:
                     self.store.save_hit(hit)
                 self.store.save_observation(Observation(
                     run_id=marker, siem=self.siem.name, question="alerts",
-                    query=f"alertas host={host} marcador={marker}",
+                    query=f"alerts host={host} marker={marker}",
                     event_count=len(alerts),
                     evidence_ids=tuple(a.rule for a in alerts),
                 ))
-        except Exception as exc:  # the SIEM did not respond: "no_medido" result
+        except Exception as exc:  # the SIEM did not respond: "not_measured" result
             siem_error = True
-            self._trace("conector", "siem_error",
+            self._trace("connector", "siem_error",
                         {"procedure": proc.ref, "error": str(exc)[:300]}, priority="high")
         return telem_events, alerts, siem_error
 

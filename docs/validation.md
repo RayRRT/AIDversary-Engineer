@@ -15,7 +15,7 @@ measurement is over the Splunk REST API (8089).
 
 ## Results (full chain, `--real`, live alerting)
 
-Scope `fase1_completa` (R3), CredSSP, `--wait-min 135`:
+Scope `phase1_full` (R3), CredSSP, `--wait-min 135`:
 
 | Technique | Result | TTD (s) | Rules that fired |
 |---|---|---|---|
@@ -73,7 +73,7 @@ delivers.
 See [`lab-setup.md`](lab-setup.md) for provisioning, then:
 
 ```bash
-python -m aidversary.cli run --scope scopes/fase1_completa.signed.yaml --real --host evildev --wait-min 135
+python -m aidversary.cli run --scope scopes/phase1_full.signed.yaml --real --host evildev --wait-min 135
 ```
 
 The simulated path (`pytest`, and `run` without `--real`) exercises the whole loop

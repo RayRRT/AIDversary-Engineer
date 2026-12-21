@@ -1,26 +1,26 @@
-# T1083 - Descubrimiento de ficheros y directorios
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1083 - File and directory discovery
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level-1 correlation.
 id: proc-file-disc
 version: 1.0.0
 technique_id: T1083
 tactics: [discovery]
-name: 'Descubrimiento de ficheros y directorios'
-description: 'Descubrimiento de ficheros y directorios (emulacion benigna, marcador en la linea de comandos).'
+name: 'File and directory discovery'
+description: 'File and directory discovery (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R1
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   powershell -Command Get-ChildItem -Path $env:USERPROFILE -Recurse -Depth 1 | Out-Null
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
-  - 'descubrimiento_ficheros(evildev)'
+  - 'files_discovery(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: Get-ChildItem'
+  - description: 'Process creation with the marker: Get-ChildItem'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'Get-ChildItem']
@@ -29,4 +29,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV File and Directory Discovery'
     technique_id: T1083
-    description: 'Deteccion de Descubrimiento de ficheros y directorios.'
+    description: 'Detection of File and directory discovery.'

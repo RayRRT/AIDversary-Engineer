@@ -1,17 +1,17 @@
-# T1547.001 - Persistencia por clave Run del registro
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1547.001 - Registry Run key persistence
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level-1 correlation.
 id: proc-run-key
 version: 1.0.0
 technique_id: T1547.001
 tactics: [persistence]
-name: 'Persistencia por clave Run del registro'
-description: 'Persistencia por clave Run del registro (emulacion benigna, marcador en la linea de comandos).'
+name: 'Registry Run key persistence'
+description: 'Registry Run key persistence (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R2
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   cmd /c reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v aidv_{marker} /t REG_SZ /d "aidversary-run:{marker}" /f
@@ -20,11 +20,11 @@ cleanup: |
   cmd /c reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v aidv_{marker} /f
 cleanup_verify: 'cmd /c reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v aidv_{marker}'
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
-  - 'persistencia(evildev)'
+  - 'persistence(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: reg.exe'
+  - description: 'Process creation with the marker: reg.exe'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'reg.exe']
@@ -33,4 +33,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV Registry Run Key Persistence'
     technique_id: T1547.001
-    description: 'Deteccion de Persistencia por clave Run del registro.'
+    description: 'Detection of Registry Run key persistence.'

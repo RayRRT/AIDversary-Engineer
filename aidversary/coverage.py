@@ -4,8 +4,8 @@ Coverage is NOT stored by hand: it is derived from the runs (latest result per
 technique x host x SIEM). The novelty of phase 2 is *expiry*: a detection from
 weeks ago does not prove you are covered today (a rule, a TA or an index may
 have changed...). A cell only counts as covered if its latest result is good
-(`alertado`/`bloqueado`) **and** recent (age <= TTL). As it ages, it becomes
-`expirado` and the planner treats it as pending re-test.
+(`alerted`/`blocked`) **and** recent (age <= TTL). As it ages, it becomes
+`expired` and the planner treats it as pending re-test.
 
 Everything is a pure function over rows already gathered from the store, so it
 can be tested without a database or a real clock (``now`` is injected).
@@ -18,7 +18,7 @@ from datetime import datetime, timedelta, timezone
 from .models import Result
 from .scoring import SCALE
 
-# Results that, when fresh, count as "cubierto".
+# Results that, when fresh, count as "covered".
 _COVERED_RESULTS = {Result.ALERTED, Result.BLOCKED}
 
 # Default TTL for a coverage cell (days). Configurable per exercise.
@@ -63,12 +63,12 @@ class CoverageCell:
     @property
     def status(self) -> str:
         if self.covered:
-            return "cubierto"
+            return "covered"
         if self.expired:
-            return "expirado"
+            return "expired"
         if not self.counts:
-            return "no_medido"
-        return "descubierto"   # measured but no detection (real gap)
+            return "not_measured"
+        return "uncovered"   # measured but no detection (real gap)
 
 
 @dataclass(frozen=True)
@@ -95,7 +95,7 @@ class CoverageReport:
     @property
     def gaps(self) -> int:
         """Measured cells that are not covered (real gap, not expiry)."""
-        return sum(1 for c in self.cells if c.status == "descubierto")
+        return sum(1 for c in self.cells if c.status == "uncovered")
 
     @property
     def coverage_ratio(self) -> float:
@@ -106,7 +106,7 @@ class CoverageReport:
 
     def stale_cells(self) -> list[CoverageCell]:
         """Cells to re-test: expired first, then uncovered."""
-        order = {"expirado": 0, "descubierto": 1}
+        order = {"expired": 0, "uncovered": 1}
         return sorted(
             (c for c in self.cells if c.status in order),
             key=lambda c: (order[c.status], c.technique_id, c.host),

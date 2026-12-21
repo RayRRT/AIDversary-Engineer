@@ -23,7 +23,7 @@ def test_tampering_breaks_signature(scope, signing_key):
 
 def test_hash_changes_with_content(scope):
     import dataclasses
-    other = dataclasses.replace(scope, exercise="otro", signature="")
+    other = dataclasses.replace(scope, exercise="other", signature="")
     assert other.hash != scope.hash
 
 

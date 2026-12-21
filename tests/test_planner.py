@@ -11,7 +11,7 @@ def test_kerberoasting_not_available_without_discovery(scope):
     # Initial state: only the seeded facts (access + credential).
     state = PlannerState.from_scope(scope)
     available_ids = {p.technique_id for p in planner.available(state)}
-    # Kerberoasting requires descubrimiento_cuentas, which does not exist yet.
+    # Kerberoasting requires accounts_discovery, which does not exist yet.
     assert "T1558.003" not in available_ids
     # The base execution/discovery ones are available.
     assert "T1059.001" in available_ids

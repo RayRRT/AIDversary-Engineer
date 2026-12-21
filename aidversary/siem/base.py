@@ -94,7 +94,7 @@ class SiemConnector(ABC):
         """Would the known rule ``rule_name`` match our activity?
 
         Returns the number of matches for the real rule over the window,
-        scoped to our run. 0 if the rule cannot be resolved: a 'detectado' is
+        scoped to our run. 0 if the rule cannot be resolved: a 'detected' is
         not fabricated. Optional.
         """
         raise NotImplementedError("this connector does not support test_detection")

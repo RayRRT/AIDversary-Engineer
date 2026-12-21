@@ -110,7 +110,7 @@ def build_alerts_spl(alerts_index: str, host: str, host_ip: str, marker: str) ->
     # deduplication by (rule, marker, ip) is done in Python (fetch_alerts), NOT
     # with `| dedup`: its null handling would drop the process alerts (without
     # src_ip) or the 4769 one (without marker). Duplicates do not affect the
-    # scoring (1 alert is enough -> alertado; the TTD uses the minimum).
+    # scoring (1 alert is enough -> alerted; the TTD uses the minimum).
     return (f"search (index=notable OR index={alerts_index}) {corr} "
             f"| eval alert_epoch=_indextime "
             f"| fields _time alert_epoch rule_name severity host user "
@@ -379,7 +379,7 @@ class SplunkConnector(SiemConnector):
 
         Resolves the real SPL of the saved search by name and runs it over the
         window, filtering at the end by our marker. If the rule does not exist or
-        its SPL transforms and loses the marker, it returns 0: a 'detectado' is
+        its SPL transforms and loses the marker, it returns 0: a 'detected' is
         never fabricated. This avoids the false positive of considering a
         technique detected when there was only telemetry.
         """

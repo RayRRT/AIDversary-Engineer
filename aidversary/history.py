@@ -9,10 +9,10 @@ the following are derived, deterministically and with nothing written by hand:
   * **Transitions**: changes in a cell's result between measurements,
     classified honestly (see ``TransitionKind``).
 
-Honesty above all: the system does NOT claim that an ``alertado -> registrado`` is
+Honesty above all: the system does NOT claim that an ``alerted -> logged`` is
 a detection regression. It may be, or it may be a measurement CORRECTION
 (e.g. a longer wait that stops counting false positives from the wrapper).
-The code cannot know on its own, so it marks it ``REVISAR`` and leaves it to the human
+The code cannot know on its own, so it marks it ``REVIEW`` and leaves it to the human
 instead of lying. It only asserts what is unequivocal: a closure (gap -> covered).
 
 Pure: it touches no sqlite and generates no HTML. It is fed flat dicts (what
@@ -60,25 +60,25 @@ def _as_result(value: object) -> Result:
 class TransitionKind(enum.Enum):
     """Type of change of a cell between two consecutive measurements."""
 
-    CIERRE = "cierre"       # gap (or uncovered telemetry) -> covered. The win.
-    REVISAR = "revisar"     # covered -> not covered. Regression or correction? Human.
-    REPARADO = "reparado"   # error/unmeasured -> now measurable (counts). It got unblocked.
-    REGRESION_MEDIBLE = "regresion_medible"  # measurable -> error/unmeasured. It broke.
-    OTRO = "otro"           # change between non-covered ones (e.g. registrado<->no_registrado).
+    CLOSURE = "closure"       # gap (or uncovered telemetry) -> covered. The win.
+    REVIEW = "review"     # covered -> not covered. Regression or correction? Human.
+    REPAIRED = "repaired"   # error/unmeasured -> now measurable (counts). It got unblocked.
+    MEASURABLE_REGRESSION = "measurable_regression"  # measurable -> error/unmeasured. It broke.
+    OTHER = "other"           # change between non-covered ones (e.g. logged<->not_logged).
 
 
 def _classify(before: Result, after: Result) -> TransitionKind:
     b_cov, a_cov = _is_covered(before), _is_covered(after)
     b_cnt, a_cnt = _counts(before), _counts(after)
     if not b_cov and a_cov:
-        return TransitionKind.CIERRE
+        return TransitionKind.CLOSURE
     if b_cov and not a_cov:
-        return TransitionKind.REVISAR
+        return TransitionKind.REVIEW
     if not b_cnt and a_cnt:
-        return TransitionKind.REPARADO
+        return TransitionKind.REPAIRED
     if b_cnt and not a_cnt:
-        return TransitionKind.REGRESION_MEDIBLE
-    return TransitionKind.OTRO
+        return TransitionKind.MEASURABLE_REGRESSION
+    return TransitionKind.OTHER
 
 
 @dataclass(frozen=True)
@@ -198,12 +198,12 @@ class History:
 
     def closures(self) -> list[Transition]:
         """Only the unequivocal loop closures: gap -> covered."""
-        return [t for t in self.transitions() if t.kind is TransitionKind.CIERRE]
+        return [t for t in self.transitions() if t.kind is TransitionKind.CLOSURE]
 
     def to_review(self) -> list[Transition]:
         """Changes for the worse that a human must look at (regression or correction?)."""
         return [t for t in self.transitions()
-                if t.kind in (TransitionKind.REVISAR, TransitionKind.REGRESION_MEDIBLE)]
+                if t.kind in (TransitionKind.REVIEW, TransitionKind.MEASURABLE_REGRESSION)]
 
     def snapshots(self) -> list[SnapshotPoint]:
         """Burndown: one point per distinct measurement instant, cumulative."""

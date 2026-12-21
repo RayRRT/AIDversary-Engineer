@@ -48,21 +48,21 @@ class Result(enum.Enum):
     do not count toward coverage.
     """
 
-    BLOCKED = "bloqueado"        # The control blocked execution (EDR, AppLocker).
-    ALERTED = "alertado"         # There is an alert or notable in the run window.
-    DETECTED = "detectado"       # A rule matches when tested, but it did not alert.
-    LOGGED = "registrado"        # The expected telemetry arrived; no rule covers it.
-    NOT_LOGGED = "no_registrado"  # The expected telemetry did not arrive.
+    BLOCKED = "blocked"        # The control blocked execution (EDR, AppLocker).
+    ALERTED = "alerted"         # There is an alert or notable in the run window.
+    DETECTED = "detected"       # A rule matches when tested, but it did not alert.
+    LOGGED = "logged"        # The expected telemetry arrived; no rule covers it.
+    NOT_LOGGED = "not_logged"  # The expected telemetry did not arrive.
     ERROR = "error"              # Execution or SIEM failure; does not count.
-    NOT_MEASURED = "no_medido"   # Could not be measured; does not count as a failure.
+    NOT_MEASURED = "not_measured"   # Could not be measured; does not count as a failure.
 
 
 @dataclass(frozen=True)
 class Fact:
     """A fact in the exercise state, for the planner.
 
-    Examples: ``Fact("acceso_inicial", ("evildev",))``,
-    ``Fact("credencial", ("evilcorp", "jdoe"))``. It is immutable and hashable so
+    Examples: ``Fact("initial_access", ("evildev",))``,
+    ``Fact("credential", ("evilcorp", "jdoe"))``. It is immutable and hashable so
     it can form the state set.
     """
 
@@ -148,7 +148,7 @@ class Procedure:
     parameters: dict[str, str] = field(default_factory=dict)
     telemetry: tuple[TelemetryExpectation, ...] = ()
     expected_detections: tuple[ExpectedDetection, ...] = ()
-    source: str = ""            # "atomic-red-team" | "propio" | "derivado"
+    source: str = ""            # "atomic-red-team" | "own" | "derivado"
     license: str = ""
     # Main port/protocol it touches (to validate against the scope).
     port: int | None = None

@@ -1,28 +1,28 @@
-# T1135 - Descubrimiento de recursos compartidos de red
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1135 - Network share discovery
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level-1 correlation.
 id: proc-share-disc
 version: 1.0.0
 technique_id: T1135
 tactics: [discovery]
-name: 'Descubrimiento de recursos compartidos de red'
-description: 'Descubrimiento de recursos compartidos de red (emulacion benigna, marcador en la linea de comandos).'
+name: 'Network share discovery'
+description: 'Network share discovery (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R1
-source: propio
-license: interno
+source: own
+license: internal
 port: 445
 command: |
   Write-Output "aidversary-run:{marker}"
   cmd /c net view | Out-Null
 requires:
-  - 'ejecucion(evildev, jdoe)'
-  - 'credencial(evilcorp, jdoe)'
+  - 'execution(evildev, jdoe)'
+  - 'credential(evilcorp, jdoe)'
 provides:
-  - 'descubrimiento_shares(evilcorp)'
+  - 'shares_discovery(evilcorp)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: net.exe'
+  - description: 'Process creation with the marker: net.exe'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'net.exe']
@@ -31,4 +31,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV Network Share Discovery'
     technique_id: T1135
-    description: 'Deteccion de Descubrimiento de recursos compartidos de red.'
+    description: 'Detection of Network share discovery.'

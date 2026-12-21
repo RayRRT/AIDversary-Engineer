@@ -1,13 +1,13 @@
 # T1069.002 - Permission Groups Discovery: Domain Groups
-# Enumeracion de grupos de dominio (pedida por Ray).
+# Domain group enumeration (requested by Ray).
 id: proc-domain-group-disc
 version: 1.0.0
 technique_id: T1069.002
 tactics: [discovery]
-name: Enumeracion de grupos de dominio
+name: Domain group enumeration
 description: >
-  Enumera los grupos del dominio, en particular los privilegiados (Domain
-  Admins). Resultado esperado: Registrado.
+  Enumerates the domain groups, in particular the privileged ones (Domain
+  Admins). Expected result: Logged.
 platform: windows
 executor: powershell
 risk: R1
@@ -18,12 +18,12 @@ command: |
   Write-Output "aidversary-run:{marker}"
   net group "Domain Admins" /domain
 requires:
-  - ejecucion(evildev, jdoe)
-  - credencial(evilcorp, jdoe)
+  - execution(evildev, jdoe)
+  - credential(evilcorp, jdoe)
 provides:
-  - descubrimiento_grupos(evilcorp)
+  - groups_discovery(evilcorp)
 telemetry:
-  - description: Creacion de proceso net.exe enumerando grupos de dominio
+  - description: net.exe process creation enumerating domain groups
     logsource: sysmon
     event_id: 1
     indicators: ["net", "group", "/domain", "{marker}"]
@@ -32,4 +32,4 @@ telemetry:
 expected_detections:
   - rule_name: AIDV Domain Group Enumeration
     technique_id: T1069.002
-    description: net.exe enumerando grupos de dominio (Domain Admins).
+    description: net.exe enumerating domain groups (Domain Admins).

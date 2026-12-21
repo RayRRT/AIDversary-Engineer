@@ -1,28 +1,28 @@
-# T1070.004 - Borrado de fichero (indicador)
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1070.004 - File deletion (indicator removal)
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level 1 correlation.
 id: proc-file-deletion
 version: 1.0.0
 technique_id: T1070.004
 tactics: [defense-evasion]
-name: 'Borrado de fichero (indicador)'
-description: 'Borrado de fichero (indicador) (emulacion benigna, marcador en la linea de comandos).'
+name: 'File deletion (indicator removal)'
+description: 'File deletion (indicator removal) (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R1
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   $f = Join-Path $env:TEMP "aidv_{marker}.txt"
   Set-Content -LiteralPath $f -Value "aidversary-run:{marker}"
   Remove-Item -LiteralPath $f -Force
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
   - 'evasion(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: cmd.exe'
+  - description: 'Process creation with the marker: cmd.exe'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'cmd.exe']
@@ -31,4 +31,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV Indicator Removal File Deletion'
     technique_id: T1070.004
-    description: 'Deteccion de Borrado de fichero (indicador).'
+    description: 'Detection of File deletion (indicator removal).'

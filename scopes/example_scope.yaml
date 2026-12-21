@@ -1,12 +1,12 @@
-# Alcance de ejemplo para el laboratorio de Ray (sin firmar; fírmalo con
-#   aidversary scope sign scopes/example_scope.yaml -o scopes/mi_scope.yaml
-# tras definir AIDVERSARY_SCOPE_SIGNING_KEY). No contiene credenciales.
+# Example scope for Ray's lab (unsigned; sign it with
+#   aidversary scope sign scopes/example_scope.yaml -o scopes/my_scope.yaml
+# after setting AIDVERSARY_SCOPE_SIGNING_KEY). Contains no credentials.
 #
-# Objeto estructurado, no texto libre. Los agentes lo leen, nunca lo escriben.
+# Structured object, not free text. Agents read it, never write it.
 client: evilcorp
-exercise: lab-fase1-validacion
+exercise: lab-phase1-validation
 
-# Rangos y hosts permitidos. Las exclusiones prevalecen sobre lo permitido.
+# Allowed ranges and hosts. Exclusions take precedence over what is allowed.
 allowed_cidrs:
   - 192.168.1.0/24
 allowed_hosts:
@@ -14,23 +14,23 @@ allowed_hosts:
   - evildc1
 excluded_hosts: []
 
-# Puertos y protocolos del alcance: WinRM (5985/5986), SSH (22), API del SIEM
-# (8089), LDAP (389) y Kerberos (88) para la cadena de descubrimiento y Kerberoasting.
+# In-scope ports and protocols: WinRM (5985/5986), SSH (22), SIEM API
+# (8089), LDAP (389) and Kerberos (88) for the discovery chain and Kerberoasting.
 allowed_ports: [5985, 5986, 22, 8089, 389, 88]
 
-# Ventana del ejercicio (zona horaria incluida). Ajusta las fechas a tu prueba.
+# Exercise window (timezone included). Adjust the dates to your test.
 window_start: "2026-01-01T00:00:00+00:00"
 window_end: "2027-12-31T23:59:59+00:00"
 
-# Caja del ejercicio: las cinco tecnicas de fase 1. Vacio = cualquiera del catalogo.
+# Exercise box: the five phase 1 techniques. Empty = any from the catalog.
 allowed_techniques:
-  - T1059.001   # PowerShell (ejecucion benigna)
-  - T1087.002   # Enumeracion de cuentas de dominio
-  - T1069.002   # Enumeracion de grupos de dominio
-  - T1018       # Descubrimiento de sistemas remotos
+  - T1059.001   # PowerShell (benign execution)
+  - T1087.002   # Domain account enumeration
+  - T1069.002   # Domain group enumeration
+  - T1018       # Remote system discovery
   - T1558.003   # Kerberoasting
 
-# Riesgo maximo autorizado. R3 permite Kerberoasting (acceso a credenciales).
+# Maximum authorized risk. R3 allows Kerberoasting (credential access).
 max_risk: R3
 
 siem_sources:
@@ -38,13 +38,13 @@ siem_sources:
 
 kill_switch_authority:
   - ray
-  - operador-guardia
+  - on-call-operator
 
-# Brecha asumida: se parte de acceso a evildev y de una credencial de dominio.
-# Un hecho solo se da por bueno con evidencia; estos son el punto de partida.
+# Assumed breach: starts from access to evildev and a domain credential.
+# A fact is only accepted with evidence; these are the starting point.
 seeded_facts:
-  - acceso_inicial(evildev)
-  - credencial(evilcorp, jdoe)
+  - initial_access(evildev)
+  - credential(evilcorp, jdoe)
 
 approved_by: ray
 approved_at: "2026-01-01T00:00:00+00:00"

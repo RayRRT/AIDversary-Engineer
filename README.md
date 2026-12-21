@@ -168,7 +168,7 @@ pytest
 
 ### Adjust the scope
 
-Edit a scope YAML (e.g. `scopes/fase1_completa.yaml`) with **your** ranges, hosts,
+Edit a scope YAML (e.g. `scopes/phase1_full.yaml`) with **your** ranges, hosts,
 ports, window and maximum risk, then sign it with `scope sign`. The scope is
 authoritative: the guardrail rejects anything outside it.
 
@@ -288,7 +288,7 @@ writes to `aidversary_alerts`; re-emulate and the deterministic scorer proves th
 coverage delta. See [`docs/closed-loop.md`](docs/closed-loop.md). Scoring is
 honest about method-vs-behavior detections (a rule that catches the *delivery*
 mechanism does not count as covering the *technique*) — see
-[`docs/scoring-honesto.md`](docs/scoring-honesto.md).
+[`docs/scoring-honest.md`](docs/scoring-honest.md).
 
 `detections` converts public Sigma rules into SPL for *this* lab. The `rawtext`
 profile degrades field selectors to full-text terms over `wineventlog` (Sysmon

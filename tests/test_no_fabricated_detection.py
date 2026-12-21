@@ -1,9 +1,9 @@
-"""The loop must not fabricate 'detectado' out of the telemetry.
+"""The loop must not fabricate 'detected' out of the telemetry.
 
 Before, when telemetry arrived with no alert and the technique had expected
 detections, the loop tested the telemetry query ITSELF as if it were the rule
--> it counted the same events -> a false 'detectado'. Now the REAL rule is
-tested by its name; if it does not exist, the honest result is 'registrado'.
+-> it counted the same events -> a false 'detected'. Now the REAL rule is
+tested by its name; if it does not exist, the honest result is 'logged'.
 """
 from aidversary.catalog import load_catalog
 from aidversary.executors.simulated import SimulatedExecutor
@@ -12,7 +12,7 @@ from aidversary.siem.simulated import SimulatedSiem
 from aidversary.store import Store
 from aidversary.trace import AuditTrace
 
-KEY = "clave-de-prueba-solo-para-tests"
+KEY = "test-only-signing-key"
 
 
 def test_telemetry_without_known_rule_is_registrado_not_detectado(scope, tmp_path):
@@ -28,5 +28,5 @@ def test_telemetry_without_known_rule_is_registrado_not_detectado(scope, tmp_pat
     )
     result = loop.run()
     by_tech = {r.technique_id: r.result for r in result.reports}
-    # Telemetry arrived, nobody alerted and there is no real rule -> registrado (not detectado).
-    assert by_tech["T1059.001"] == "registrado"
+    # Telemetry arrived, nobody alerted and there is no real rule -> logged (not detected).
+    assert by_tech["T1059.001"] == "logged"

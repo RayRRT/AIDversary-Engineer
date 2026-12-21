@@ -73,7 +73,7 @@ class DeterministicDetectionAgent(Agent):
         # Techniques to cover: real gap (uncovered) or unlogged.
         wanted = [
             c for c in report.cells
-            if c.status == "descubierto" or c.result.value == "no_registrado"
+            if c.status == "uncovered" or c.result.value == "not_logged"
         ]
         proposals: list[AgentProposal] = []
         seen: set[str] = set()

@@ -1,5 +1,5 @@
 client: evilcorp
-exercise: lab-fase2-loop-t1016
+exercise: lab-phase2-loop-t1016
 allowed_cidrs: [192.168.1.0/24]
 allowed_hosts: [evildev]
 excluded_hosts: []
@@ -11,9 +11,9 @@ max_risk: R1
 siem_sources: [splunk]
 kill_switch_authority: [ray]
 seeded_facts:
-  - acceso_inicial(evildev)
-  - ejecucion(evildev, jdoe)
-  - credencial(evilcorp, jdoe)
+  - initial_access(evildev)
+  - execution(evildev, jdoe)
+  - credential(evilcorp, jdoe)
 approved_by: ray
 approved_at: "2026-12-20T00:00:00+00:00"
 signature: ""

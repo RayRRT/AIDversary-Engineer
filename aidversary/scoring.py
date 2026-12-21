@@ -41,7 +41,7 @@ class ScoringInput:
     run_start: datetime | None = None   # host clock, for time-to-detection
     # "Method" rules: they detect the delivery MECHANISM (e.g. encoded
     # PowerShell), not the technique. If only one of these fires, the technique is
-    # NOT covered and must not score as 'alertado'. Empty => previous behavior.
+    # NOT covered and must not score as 'alerted'. Empty => previous behavior.
     method_rule_names: frozenset[str] = frozenset()
 
 

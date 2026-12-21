@@ -209,10 +209,10 @@ def test_detection_agent_prefers_imported_rule(tmp_path):
     from aidversary.coverage import build_report
 
     now = datetime(2026, 6, 1, 12, 0, 0, tzinfo=timezone.utc)
-    # T1057 ended up 'registrado' => discovered gap.
+    # T1057 ended up 'logged' => discovered gap.
     rows = [{
         "technique_id": "T1057", "host": "evildev", "siem": "splunk",
-        "result": "registrado", "last_tested": now.isoformat(),
+        "result": "logged", "last_tested": now.isoformat(),
         "time_to_detection_seconds": None,
     }]
     report = build_report(rows, exercise="e", ttl_days=14, now=now)

@@ -1,26 +1,26 @@
-# T1049 - Descubrimiento de conexiones de red
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1049 - Network connections discovery
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level 1 correlation.
 id: proc-netstat
 version: 1.0.0
 technique_id: T1049
 tactics: [discovery]
-name: 'Descubrimiento de conexiones de red'
-description: 'Descubrimiento de conexiones de red (emulacion benigna, marcador en la linea de comandos).'
+name: 'Network connections discovery'
+description: 'Network connections discovery (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R1
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   cmd /c netstat -ano | Out-Null
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
-  - 'descubrimiento_conexiones(evildev)'
+  - 'connections_discovery(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: netstat'
+  - description: 'Process creation with the marker: netstat'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'netstat']
@@ -29,4 +29,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV System Network Connections Discovery'
     technique_id: T1049
-    description: 'Deteccion de Descubrimiento de conexiones de red.'
+    description: 'Detection of Network connections discovery.'

@@ -1,17 +1,17 @@
-# T1053.005 - Persistencia por tarea programada
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1053.005 - Persistence via scheduled task
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level 1 correlation.
 id: proc-scheduled-task
 version: 1.0.0
 technique_id: T1053.005
 tactics: [persistence]
-name: 'Persistencia por tarea programada'
-description: 'Persistencia por tarea programada (emulacion benigna, marcador en la linea de comandos).'
+name: 'Persistence via scheduled task'
+description: 'Persistence via scheduled task (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R2
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   cmd /c schtasks /create /tn aidv_{marker} /tr "cmd /c echo aidversary-run:{marker}" /sc onlogon /f
@@ -20,11 +20,11 @@ cleanup: |
   cmd /c schtasks /delete /tn aidv_{marker} /f
 cleanup_verify: 'cmd /c schtasks /query /tn aidv_{marker}'
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
-  - 'persistencia(evildev)'
+  - 'persistence(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: schtasks'
+  - description: 'Process creation with the marker: schtasks'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'schtasks']
@@ -33,4 +33,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV Scheduled Task Creation'
     technique_id: T1053.005
-    description: 'Deteccion de Persistencia por tarea programada.'
+    description: 'Detection of Persistence via scheduled task.'

@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AIDversary - Operator Console</title>
+  <link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <div class="app">
+    <div class="brand">
+      <div class="logo">A</div>
+      <div class="name">AIDversary<br><small>operator console</small></div>
+    </div>
+
+    <div class="topbar">
+      <div class="tabs">
+        <div class="tab active" data-view="overview">Overview</div>
+        <div class="tab" data-view="adversary">Adversary</div>
+        <div class="tab" data-view="build">Build</div>
+        <div class="tab" data-view="agents">Agents</div>
+        <div class="tab" data-view="campaigns">Campaigns</div>
+        <div class="tab" data-view="activity">Activity</div>
+        <div class="tab" data-view="control">Control</div>
+        <div class="tab" data-view="trace">Trace</div>
+      </div>
+      <div class="spacer"></div>
+      <span class="pill" id="trace-pill"><span class="dot" id="trace-dot"></span> trace</span>
+      <span class="pill" id="gen-pill">loading&hellip;</span>
+      <button class="btn ghost" id="src-btn">data: production</button>
+      <button class="btn ghost" id="live-btn"><span class="dot"></span> live off</button>
+      <button class="btn ghost" id="refresh">Refresh</button>
+    </div>
+
+    <aside class="side">
+      <h4>Clients</h4>
+      <div id="client-list"></div>
+    </aside>
+
+    <main class="main">
+      <!-- OVERVIEW -->
+      <section class="view active" id="view-overview">
+        <div class="page-h" style="justify-content:space-between; width:100%">
+          <h1 id="ov-title">Overview</h1>
+          <a class="btn ghost" id="report-link" href="/api/report" target="_blank" rel="noopener">Download report</a>
+        </div>
+        <p class="page-sub" id="ov-sub"></p>
+        <div class="kpis" id="ov-kpis"></div>
+        <div class="grid" id="ov-grid"></div>
+      </section>
+
+      <!-- ADVERSARY -->
+      <section class="view" id="view-adversary">
+        <div class="page-h"><h1>Adversary</h1></div>
+        <p class="page-sub">The campaign is the orchestrator; each <strong>subagent</strong> owns one ATT&amp;CK tactic
+          and runs its techniques. Deterministic &mdash; the plan is frozen in a signed scope; the status is live.</p>
+        <div class="row" style="margin-bottom:16px">
+          <label class="muted">Adversary</label>
+          <select id="adv-select"></select>
+        </div>
+        <div id="adv-board"><div class="empty">loading&hellip;</div></div>
+      </section>
+
+      <!-- BUILD -->
+      <section class="view" id="view-build">
+        <div class="page-h"><h1>Build engagement</h1></div>
+        <p class="page-sub">Configure an engagement as a scope &mdash; client, window, rules and the TTPs in play.
+          It is saved as an <strong>unsigned draft</strong>: no signing needed now, and nothing touches the lab.
+          (Sign it later from the CLI only when you want to run it for real.)</p>
+        <div class="grid">
+          <div class="card">
+            <h3>Engagement &amp; rules</h3>
+            <div id="eng-form"></div>
+          </div>
+          <div class="card">
+            <h3>TTPs in play</h3>
+            <p class="hint">Tick the techniques this engagement authorizes (= <span class="mono">scope.allowed_techniques</span>).
+              Picking an adversary pre-selects its set.</p>
+            <div id="eng-ttps" class="empty">loading&hellip;</div>
+          </div>
+        </div>
+        <div class="card full" style="margin-top:16px">
+          <div class="row" style="justify-content:space-between; align-items:center">
+            <h3 style="margin:0">Draft scope preview</h3>
+            <div class="row">
+              <button class="btn" id="eng-save">Save draft</button>
+              <button class="btn primary" id="eng-run">Save &amp; run (simulated)</button>
+            </div>
+          </div>
+          <pre id="eng-preview" class="mono">(fill the form)</pre>
+          <div id="eng-done" class="safe-note" style="display:none"></div>
+        </div>
+      </section>
+
+      <!-- AGENTS -->
+      <section class="view" id="view-agents">
+        <div class="page-h"><h1>Deterministic agents</h1></div>
+        <p class="page-sub">The AI decides WHAT and WHY; the code decides HOW and judges WHETHER.
+          These agents <strong>propose, they never apply</strong>. No LLM runs in the core.</p>
+        <div class="card full" style="margin-bottom:16px">
+          <div class="row">
+            <label class="muted">Exercise</label>
+            <select id="agent-exercise"></select>
+            <label class="muted">Model</label>
+            <select id="agent-model"></select>
+            <button class="btn" data-agent="narrative">Coverage narrative</button>
+            <button class="btn" data-agent="detect">Propose detections</button>
+            <button class="btn" data-agent="soc">SOC triage</button>
+          </div>
+          <div class="hint" id="agent-llm-status" style="margin-top:10px"></div>
+        </div>
+        <div class="card full"><div id="agent-out" class="empty">Pick an exercise and run an agent.</div></div>
+      </section>
+
+      <!-- CAMPAIGNS -->
+      <section class="view" id="view-campaigns">
+        <div class="page-h"><h1>Campaigns</h1></div>
+        <p class="page-sub">Continuous purple-team: a campaign repeats the loop at an interval, with durable
+          state and a fail-closed kill switch. Real campaigns stay in the CLI (signed scope); here you can run a
+          <strong>simulated</strong> campaign (no lab) to watch the burndown move cycle by cycle.</p>
+        <div class="card full" style="margin-bottom:16px">
+          <div class="row">
+            <label class="muted">Engagement (scope)</label>
+            <select id="camp-scope"></select>
+            <label class="muted">Cycles</label>
+            <input type="number" id="camp-cycles" value="3" min="1" max="10" style="width:70px">
+            <button class="btn primary" id="camp-run">Run simulated campaign</button>
+          </div>
+          <div class="hint" id="camp-status" style="margin-top:10px"></div>
+        </div>
+        <div class="card full"><div id="campaigns-out" class="empty">loading&hellip;</div></div>
+      </section>
+
+      <!-- ACTIVITY -->
+      <section class="view" id="view-activity">
+        <div class="page-h"><h1>Activity</h1></div>
+        <p class="page-sub">Who did what, when and where &mdash; read from the hash-chained audit trace.
+          Append-only: entries cannot be altered without breaking the chain.</p>
+        <div class="card full" style="margin-bottom:16px">
+          <div class="row">
+            <label class="muted">Actor</label>
+            <select id="act-actor"></select>
+            <label class="muted"><input type="checkbox" id="act-high"> high-priority only</label>
+            <input type="text" id="act-q" placeholder="filter text (technique, host, event…)" style="flex:1; min-width:180px">
+          </div>
+        </div>
+        <div class="card full"><div id="activity-out" class="empty">loading&hellip;</div></div>
+      </section>
+
+      <!-- CONTROL -->
+      <section class="view" id="view-control">
+        <div class="page-h"><h1>Control</h1></div>
+        <p class="page-sub">Launch emulation and deploy detections. Live-lab actions are shown as
+          ready-to-run commands and are <strong>not</strong> fired from the browser in this version
+          (signed scope + console confirmation stay in the loop).</p>
+        <div class="grid">
+          <div class="card">
+            <h3>Adversary profiles</h3>
+            <p class="hint">Order and subset of the catalog, like an ATT&amp;CK group. Never widens the scope.</p>
+            <div id="profiles-out" class="empty">loading&hellip;</div>
+          </div>
+          <div class="card">
+            <h3>Signed scopes</h3>
+            <p class="hint">Authorization boundary (HMAC-signed). Every run requires one.</p>
+            <div id="scopes-out" class="empty">loading&hellip;</div>
+          </div>
+        </div>
+        <div class="card full" style="margin-top:16px" id="control-cmds"></div>
+      </section>
+
+      <!-- TRACE -->
+      <section class="view" id="view-trace">
+        <div class="page-h"><h1>Audit trace</h1></div>
+        <p class="page-sub">Hash-chained, append-only record of every decision and action.</p>
+        <div class="card full" id="trace-out" class="empty">loading&hellip;</div>
+      </section>
+    </main>
+  </div>
+  <div class="toast" id="toast"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

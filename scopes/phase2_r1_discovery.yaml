@@ -1,8 +1,8 @@
-# Lote R1 de FASE 2: toda la ejecucion/descubrimiento benigno en evildev.
-# Tope R1 => excluye por diseno persistencia (R2), credenciales/lateral (R3).
-# Autorizado por Ray en su laboratorio (evilcorp.net).
+# PHASE 2 R1 batch: all benign execution/discovery on evildev.
+# R1 cap => excludes by design persistence (R2), credentials/lateral (R3).
+# Authorized by Ray in his lab (evilcorp.net).
 client: evilcorp
-exercise: lab-fase2-r1
+exercise: lab-phase2-r1
 allowed_cidrs:
   - 192.168.1.0/24
 allowed_hosts:
@@ -18,8 +18,8 @@ siem_sources:
 kill_switch_authority:
   - ray
 seeded_facts:
-  - acceso_inicial(evildev)
-  - credencial(evilcorp, jdoe)
+  - initial_access(evildev)
+  - credential(evilcorp, jdoe)
 approved_by: ray
 approved_at: "2026-12-20T00:00:00+00:00"
 signature: ""

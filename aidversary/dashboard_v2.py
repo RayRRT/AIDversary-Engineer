@@ -30,11 +30,11 @@ _RESULT_COLOR = {
 }
 
 _KIND_LABEL = {
-    TransitionKind.CIERRE: "closure (gap &rarr; covered)",
-    TransitionKind.REVISAR: "review (covered &rarr; not covered)",
-    TransitionKind.REPARADO: "repaired (error &rarr; measurable)",
-    TransitionKind.REGRESION_MEDIBLE: "broke (measurable &rarr; error)",
-    TransitionKind.OTRO: "other",
+    TransitionKind.CLOSURE: "closure (gap &rarr; covered)",
+    TransitionKind.REVIEW: "review (covered &rarr; not covered)",
+    TransitionKind.REPAIRED: "repaired (error &rarr; measurable)",
+    TransitionKind.MEASURABLE_REGRESSION: "broke (measurable &rarr; error)",
+    TransitionKind.OTHER: "other",
 }
 
 

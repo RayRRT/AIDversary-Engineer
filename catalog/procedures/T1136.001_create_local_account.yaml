@@ -1,17 +1,17 @@
-# T1136.001 - Creacion de cuenta local
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1136.001 - Create local account
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level-1 correlation.
 id: proc-local-account
 version: 1.0.0
 technique_id: T1136.001
 tactics: [persistence]
-name: 'Creacion de cuenta local'
-description: 'Creacion de cuenta local (emulacion benigna, marcador en la linea de comandos).'
+name: 'Create local account'
+description: 'Create local account (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R2
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   cmd /c net user aidv_{marker} Aidv-{marker}! /add /comment:"aidversary-run:{marker}"
@@ -20,11 +20,11 @@ cleanup: |
   cmd /c net user aidv_{marker} /delete
 cleanup_verify: 'cmd /c net user aidv_{marker}'
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
-  - 'cuenta_local(evildev)'
+  - 'local_account(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: net.exe'
+  - description: 'Process creation with the marker: net.exe'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'net.exe']
@@ -33,4 +33,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV Local Account Creation'
     technique_id: T1136.001
-    description: 'Deteccion de Creacion de cuenta local.'
+    description: 'Detection of Create local account.'

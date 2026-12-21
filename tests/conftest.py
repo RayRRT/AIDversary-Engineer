@@ -5,7 +5,7 @@ import pytest
 from aidversary.models import Fact, RiskLevel
 from aidversary.scope import Scope
 
-KEY = "clave-de-prueba-solo-para-tests"
+KEY = "test-only-signing-key"
 
 
 @pytest.fixture
@@ -18,7 +18,7 @@ def scope(signing_key) -> Scope:
     now = datetime.now(timezone.utc)
     s = Scope(
         client="evilcorp",
-        exercise="test-fase1",
+        exercise="test-phase1",
         allowed_cidrs=("192.168.1.0/24",),
         allowed_hosts=("evildev", "evildc1"),
         excluded_hosts=(),
@@ -30,8 +30,8 @@ def scope(signing_key) -> Scope:
         max_risk=RiskLevel.R3,
         siem_sources=("splunk",),
         kill_switch_authority=("ray",),
-        seeded_facts=(Fact.parse("acceso_inicial(evildev)"),
-                      Fact.parse("credencial(evilcorp, jdoe)")),
+        seeded_facts=(Fact.parse("initial_access(evildev)"),
+                      Fact.parse("credential(evilcorp, jdoe)")),
         approved_by="ray",
         approved_at=now - timedelta(days=1),
     )

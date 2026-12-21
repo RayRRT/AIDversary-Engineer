@@ -1,26 +1,26 @@
-# T1012 - Consulta del registro (claves de arranque)
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1012 - Query registry (run keys)
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level 1 correlation.
 id: proc-query-registry
 version: 1.0.0
 technique_id: T1012
 tactics: [discovery]
-name: 'Consulta del registro (claves de arranque)'
-description: 'Consulta del registro (claves de arranque) (emulacion benigna, marcador en la linea de comandos).'
+name: 'Query registry (run keys)'
+description: 'Query registry (run keys) (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R1
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   cmd /c reg query "HKLM\Software\Microsoft\Windows\CurrentVersion\Run" | Out-Null
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
-  - 'descubrimiento_registro(evildev)'
+  - 'registry_discovery(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: reg.exe'
+  - description: 'Process creation with the marker: reg.exe'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'reg.exe']
@@ -29,4 +29,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV Query Registry Run Keys'
     technique_id: T1012
-    description: 'Deteccion de Consulta del registro (claves de arranque).'
+    description: 'Detection of Query registry (run keys).'

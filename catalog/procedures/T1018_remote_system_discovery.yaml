@@ -1,16 +1,16 @@
 # T1018 - Remote System Discovery
-# Encadena de forma logica tras la enumeracion: localizar otros hosts (p.ej. el
-# DC) antes de ir a por credenciales de servicio.
+# Chains logically after enumeration: locate other hosts (e.g. the DC)
+# before going after service credentials.
 id: proc-remote-system-disc
 version: 1.0.0
 technique_id: T1018
 tactics: [discovery]
-name: Descubrimiento de sistemas remotos
+name: Remote system discovery
 description: >
-  Enumera los controladores/sistemas del dominio con nltest (descubrimiento de
-  sistemas remotos). Deja telemetria de ejecucion (nltest.exe) que normalmente
-  ninguna regla cubre (resultado esperado: Registrado). Antes usaba
-  'net view /domain', que depende del servicio Browser (obsoleto) y da Error 6118.
+  Enumerates the domain controllers/systems with nltest (remote system
+  discovery). Leaves execution telemetry (nltest.exe) that normally no
+  rule covers (expected result: Logged). It previously used
+  'net view /domain', which relies on the Browser service (deprecated) and gives Error 6118.
 platform: windows
 executor: powershell
 risk: R1
@@ -21,11 +21,11 @@ command: |
   Write-Output "aidversary-run:{marker}"
   nltest /dclist:evilcorp.net
 requires:
-  - ejecucion(evildev, jdoe)
+  - execution(evildev, jdoe)
 provides:
-  - descubrimiento_sistemas(evilcorp)
+  - systems_discovery(evilcorp)
 telemetry:
-  - description: Creacion de proceso nltest.exe para enumerar sistemas del dominio
+  - description: nltest.exe process creation to enumerate domain systems
     logsource: sysmon
     event_id: 1
     indicators: ["nltest", "dclist", "{marker}"]
@@ -34,4 +34,4 @@ telemetry:
 expected_detections:
   - rule_name: AIDV Remote System Discovery nltest
     technique_id: T1018
-    description: nltest enumerando controladores/sistemas del dominio.
+    description: nltest enumerating domain controllers/systems.

@@ -1,13 +1,13 @@
-# Perfil de adversario inspirado en APT29 (G0016), construido con procedimientos
-# del catalogo propio. Emulacion benigna en el laboratorio: el perfil solo elige
-# y ordena dentro de lo que el alcance autoriza; no lo amplia.
-# Las fuentes de inteligencia son orientativas (mapeo didactico, no exhaustivo).
+# Adversary profile inspired by APT29 (G0016), built with procedures
+# from the own catalog. Benign lab emulation: the profile only selects
+# and orders within what the scope authorizes; it does not expand it.
+# The intel sources are indicative (didactic mapping, not exhaustive).
 group_id: G0016
-name: APT29 (emulacion de laboratorio)
+name: APT29 (lab emulation)
 intel_sources:
   - https://attack.mitre.org/groups/G0016/
-# Orden de tacticas tipico de una intrusion sigilosa: ejecucion -> descubrimiento
-# -> credenciales -> movimiento lateral -> coleccion -> C2/exfiltracion.
+# Tactic order typical of a stealthy intrusion: execution -> discovery
+# -> credentials -> lateral movement -> collection -> C2/exfiltration.
 tactic_order:
   - execution
   - discovery
@@ -18,7 +18,7 @@ tactic_order:
   - collection
   - command-and-control
   - exfiltration
-# Subconjunto representativo (ids de procedimiento del catalogo).
+# Representative subset (catalog procedure ids).
 procedure_ids:
   - proc-powershell-exec
   - proc-whoami

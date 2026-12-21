@@ -384,6 +384,13 @@ def cmd_report_campaign(args) -> int:
     return 0
 
 
+def cmd_console_serve(args) -> int:
+    from .webconsole import serve
+    config = load_config(args.env)
+    serve(config, host=args.host, port=args.port)
+    return 0
+
+
 def cmd_profile_list(args) -> int:
     from .profiles import load_profiles
     profiles = load_profiles(args.dir)
@@ -594,7 +601,7 @@ def _print_result(result, store: Store) -> None:
         print(f"  {r.technique_id:<12} {r.result:<14} {ttd:<8} {r.explanation}")
     print()
     cov = store.coverage(result.exercise)
-    covered = sum(1 for c in cov if c["result"] in ("alertado", "bloqueado"))
+    covered = sum(1 for c in cov if c["result"] in ("alerted", "blocked"))
     print(f"Coverage (last result by technique x host x SIEM): "
           f"{covered}/{len(cov)} alerted or blocked")
     if result.stopped_by_kill_switch:
@@ -767,6 +774,15 @@ def build_parser() -> argparse.ArgumentParser:
                        help="show the saved search without deploying it")
     d_dep.set_defaults(func=cmd_detections_deploy)
     pf_list.set_defaults(func=cmd_profile_list)
+
+    # Operator console: a thin web layer over the deterministic core.
+    con = sub.add_parser("console", help="operator web console")
+    consub = con.add_subparsers(dest="console_command", required=True)
+    c_serve = consub.add_parser("serve", help="serve the operator console over HTTP")
+    c_serve.add_argument("--host", default="0.0.0.0",
+                         help="bind address (0.0.0.0 = reachable on the LAN)")
+    c_serve.add_argument("--port", type=int, default=8008)
+    c_serve.set_defaults(func=cmd_console_serve)
     return p
 
 

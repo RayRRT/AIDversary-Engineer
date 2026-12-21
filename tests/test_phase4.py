@@ -79,11 +79,11 @@ def test_profile_without_ids_orders_by_tactic():
 
 def test_correlate_groups_by_host_and_window():
     evs = [
-        CorrelationEvent("evildev", "T1059.001", T0, "alertado", True, "R", "high", 40),
+        CorrelationEvent("evildev", "T1059.001", T0, "alerted", True, "R", "high", 40),
         CorrelationEvent("evildev", "T1087.002", T0 + timedelta(seconds=60),
-                         "registrado", False),
+                         "logged", False),
         CorrelationEvent("evildev", "T1018", T0 + timedelta(hours=2),
-                         "no_registrado", False),  # outside window -> new incident
+                         "not_logged", False),  # outside window -> new incident
     ]
     incs = correlate(evs, gap_seconds=900)
     assert len(incs) == 2
@@ -96,8 +96,8 @@ def test_correlate_groups_by_host_and_window():
 
 def test_correlate_separates_hosts():
     evs = [
-        CorrelationEvent("a", "T1", T0, "registrado", False),
-        CorrelationEvent("b", "T2", T0, "registrado", False),
+        CorrelationEvent("a", "T1", T0, "logged", False),
+        CorrelationEvent("b", "T2", T0, "logged", False),
     ]
     incs = correlate(evs)
     assert len(incs) == 2
@@ -108,8 +108,8 @@ def test_correlate_separates_hosts():
 
 def test_soc_flags_silent_incidents():
     evs = [
-        CorrelationEvent("evildev", "T1018", T0, "no_registrado", False),
-        CorrelationEvent("evildc1", "T1059.001", T0, "alertado", True, "R", "high", 30),
+        CorrelationEvent("evildev", "T1018", T0, "not_logged", False),
+        CorrelationEvent("evildc1", "T1059.001", T0, "alerted", True, "R", "high", 30),
     ]
     incs = correlate(evs)
     text = DeterministicSOCAgent().triage(incs)
@@ -120,20 +120,20 @@ def test_soc_flags_silent_incidents():
 def test_campaign_report_assembles_sections():
     rows = [
         {"technique_id": "T1059.001", "host": "evildev", "siem": "splunk",
-         "result": "alertado", "last_tested": T0.isoformat(),
+         "result": "alerted", "last_tested": T0.isoformat(),
          "time_to_detection_seconds": 50},
         {"technique_id": "T1087.002", "host": "evildev", "siem": "splunk",
-         "result": "registrado", "last_tested": T0.isoformat(),
+         "result": "logged", "last_tested": T0.isoformat(),
          "time_to_detection_seconds": None},
     ]
     cov = build_report(rows, exercise="e", ttl_days=14, now=T0)
     corr = [
         {"host": "evildev", "technique_id": "T1059.001",
-         "started_at": T0.isoformat(), "result": "alertado", "alerted": True,
+         "started_at": T0.isoformat(), "result": "alerted", "alerted": True,
          "rule": "R", "severity": "high", "ttd": 50},
         {"host": "evildev", "technique_id": "T1087.002",
          "started_at": (T0 + timedelta(seconds=30)).isoformat(),
-         "result": "registrado", "alerted": False, "rule": "", "severity": "",
+         "result": "logged", "alerted": False, "rule": "", "severity": "",
          "ttd": None},
     ]
     md = build_campaign_report(report=cov, correlation_rows=corr, procedures=_procs())

@@ -125,10 +125,10 @@ def test_supervisor_check_is_idempotent():
 def _report_with_gap():
     rows = [
         {"technique_id": "T1059.001", "host": "evildev", "siem": "splunk",
-         "result": "alertado", "last_tested": T0.isoformat(),
+         "result": "alerted", "last_tested": T0.isoformat(),
          "time_to_detection_seconds": 50},
         {"technique_id": "T1087.002", "host": "evildev", "siem": "splunk",
-         "result": "registrado", "last_tested": T0.isoformat(),
+         "result": "logged", "last_tested": T0.isoformat(),
          "time_to_detection_seconds": None},
     ]
     return build_report(rows, exercise="e", ttl_days=14, now=T0)
@@ -140,7 +140,7 @@ def test_detection_agent_proposes_for_gaps_only():
     agent = DeterministicDetectionAgent()
     props = agent.propose(_report_with_gap(), procs)
     techs = {p.technique_id for p in props}
-    # T1087.002 is a gap (registrado) -> proposal; T1059.001 is covered -> no.
+    # T1087.002 is a gap (logged) -> proposal; T1059.001 is covered -> no.
     assert "T1087.002" in techs
     assert "T1059.001" not in techs
     # The proposal does not carry the marker (it would be useless in production).

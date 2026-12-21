@@ -28,7 +28,7 @@
 | Piece | Decision | Module |
 |---|---|---|
 | Coverage with expiry | A cell counts as *covered* only if its latest result is `alerted`/`blocked` **and** fresh (age ≤ TTL). Stale cells are `expired` → must be re-tested. Pure function over the store's latest-result rows. | `aidversary/coverage.py` |
-| ~30 procedures | Expand the catalog across tactics (discovery, persistence, cred-access, lateral, defense-evasion, collection, exfil, priv-esc). Each has telemetry + expected detections + requires/provides + cleanup (R2+). New technique ids only. A `fase2_amplia` scope exercises the breadth. | `catalog/procedures/*.yaml` |
+| ~30 procedures | Expand the catalog across tactics (discovery, persistence, cred-access, lateral, defense-evasion, collection, exfil, priv-esc). Each has telemetry + expected detections + requires/provides + cleanup (R2+). New technique ids only. A `phase2_wide` scope exercises the breadth. | `catalog/procedures/*.yaml` |
 | Continuous orchestration | Don't stand up Temporal. Build a durable `Orchestrator` interface + an in-process `ContinuousScheduler` (SQLite-backed campaign state, intervals, max cycles, resume, injected clock). A `TemporalOrchestrator` adapter is the documented drop-in. | `aidversary/orchestrator.py` |
 | Dashboard v1 | A self-contained **static HTML** report (no server, no external deps) rendered from the store: coverage grid, recent runs, TTD, trace integrity. Robust + testable. A Flask `serve` is optional later. | `aidversary/dashboard.py` |
 | Design graph | Build the fact→procedure→fact DAG from the catalog. Reachability from seeded facts, attack-path finding, export to Graphviz DOT and Mermaid. | `aidversary/graph.py` |

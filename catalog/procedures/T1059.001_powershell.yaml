@@ -1,38 +1,38 @@
 # T1059.001 - Command and Scripting Interpreter: PowerShell
-# Vehiculo de ejecucion benigno. Abre la cadena: produce el hecho 'ejecucion'
-# que las tecnicas de descubrimiento necesitan.
+# Benign execution vehicle. Opens the chain: produces the 'execution' fact
+# that the discovery techniques need.
 id: proc-powershell-exec
 version: 1.0.0
 technique_id: T1059.001
 tactics: [execution]
-name: Ejecucion benigna por PowerShell
+name: Benign PowerShell execution
 description: >
-  Lanza un comando PowerShell inocuo que deja un ProcessCreate (Sysmon EID 1)
-  con el marcador en la linea de comandos, para validar visibilidad de ejecucion.
+  Launches an innocuous PowerShell command that leaves a ProcessCreate (Sysmon EID 1)
+  with the marker on the command line, to validate execution visibility.
 platform: windows
 executor: powershell
 risk: R1
 source: atomic-red-team
 license: MIT
-# El marcador viaja en la linea de comandos para correlacion de nivel 1.
+# The marker travels on the command line for level 1 correlation.
 command: |
   Write-Output "aidversary-run:{marker}"
   Get-Date | Out-Null
-cleanup: ""  # ejecucion benigna, sin residuos
+cleanup: ""  # benign execution, no residue
 requires:
-  - acceso_inicial(evildev)
+  - initial_access(evildev)
 provides:
-  - ejecucion(evildev, jdoe)
+  - execution(evildev, jdoe)
 telemetry:
-  - description: Creacion de proceso powershell.exe con el marcador
+  - description: powershell.exe process creation with the marker
     logsource: sysmon
     event_id: 1
     indicators: ["powershell", "{marker}"]
-    # Correlacion por termino pleno del marcador (sin depender de extracciones
-    # de campo). {index} y {host} los resuelve el conector segun el despliegue.
+    # Correlation on the full marker term (without relying on field
+    # extractions). {index} and {host} are resolved by the connector per deployment.
     native_query:
       splunk: 'search index={index} {host} EventCode=1 "{marker}" powershell'
 expected_detections:
   - rule_name: AIDV PowerShell Encoded Scriptblock Execution
     technique_id: T1059.001
-    description: PowerShell que decodifica base64 y ejecuta un scriptblock.
+    description: PowerShell that decodes base64 and runs a scriptblock.

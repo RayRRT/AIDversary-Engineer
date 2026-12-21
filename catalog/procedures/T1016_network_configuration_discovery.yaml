@@ -1,26 +1,26 @@
-# T1016 - Descubrimiento de configuracion de red
-# Procedimiento de fase 2. Benigno, en laboratorio autorizado. El marcador viaja
-# en la linea de comandos (Sysmon EID 1) para correlacion de nivel 1.
+# T1016 - Network configuration discovery
+# Phase 2 procedure. Benign, in an authorized lab. The marker travels
+# on the command line (Sysmon EID 1) for level 1 correlation.
 id: proc-net-config
 version: 1.0.0
 technique_id: T1016
 tactics: [discovery]
-name: 'Descubrimiento de configuracion de red'
-description: 'Descubrimiento de configuracion de red (emulacion benigna, marcador en la linea de comandos).'
+name: 'Network configuration discovery'
+description: 'Network configuration discovery (benign emulation, marker on the command line).'
 platform: windows
 executor: powershell
 risk: R1
-source: propio
-license: interno
+source: own
+license: internal
 command: |
   Write-Output "aidversary-run:{marker}"
   cmd /c ipconfig /all | Out-Null
 requires:
-  - 'ejecucion(evildev, jdoe)'
+  - 'execution(evildev, jdoe)'
 provides:
-  - 'descubrimiento_red(evildev)'
+  - 'network_discovery(evildev)'
 telemetry:
-  - description: 'Creacion de proceso con el marcador: ipconfig'
+  - description: 'Process creation with the marker: ipconfig'
     logsource: sysmon
     event_id: 1
     indicators: ['{marker}', 'ipconfig']
@@ -29,4 +29,4 @@ telemetry:
 expected_detections:
   - rule_name: 'AIDV Network Configuration Discovery'
     technique_id: T1016
-    description: 'Deteccion de Descubrimiento de configuracion de red.'
+    description: 'Detection of Network configuration discovery.'

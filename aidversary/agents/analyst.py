@@ -61,7 +61,7 @@ class DeterministicAnalystAgent(Agent):
         if stale:
             lines += ["## Pending attention (priority)", ""]
             for c in stale:
-                motivo = ("expired, re-test" if c.status == "expirado"
+                motivo = ("expired, re-test" if c.status == "expired"
                           else "no detection, propose a rule")
                 lines.append(f"- **{c.technique_id}** on {c.host}: {motivo} "
                              f"(last: {c.result.value})")
